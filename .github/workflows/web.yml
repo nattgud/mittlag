@@ -23,8 +23,8 @@ jobs:
       - run: node build.mjs web
       - run: |
           git fetch -q origin gh-pages
-          for f in news names; do git show FETCH_HEAD:$f.json > /tmp/$f.json || rm -f /tmp/$f.json; done
-          node feeds.mjs web /tmp/news.json /tmp/names.json
+          git show FETCH_HEAD:news.json > /tmp/news.json || rm -f /tmp/news.json
+          node feeds.mjs web /tmp/news.json
           node verify.mjs web
       # Grenen diagnos provkör allt utan att publicera.
       - if: github.ref != 'refs/heads/main'

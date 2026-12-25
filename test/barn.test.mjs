@@ -12,7 +12,7 @@ test('inga länkar ut, inga egna flöden och inga bilder i nyheter', () => {
   const row = app.slice(app.indexOf('const headRow'), app.indexOf('function tableRows(')); assert.ok(!/<img|<a |<button|data-a/.test(row));
 });
 test('rubriker filtreras både vid hämtning och i appen', () => {
-  assert.ok(/okHeadline\(n\.title, n\.text, names\)/.test(readFileSync(new URL('../feeds.mjs', import.meta.url), 'utf8')));
+  assert.ok(/okHeadline\(n\.title, n\.text\)/.test(readFileSync(new URL('../feeds.mjs', import.meta.url), 'utf8')));
   assert.ok(/l\.filter\(n => n && okHeadline\(n\.title\)/.test(src('app.js')));
 });
 test('data hämtas bara från godkända adresser', () => {
