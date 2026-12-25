@@ -5,6 +5,9 @@ import { BackgroundRunner } from '@capacitor/background-runner';
 import * as C from './core.js';
 import { GROUPS, isFriendly } from './leagues.js';
 import { useRights, whereToWatch } from './tv.js';
+import { okHeadline } from './filter.js';
+import { teamNews } from './lagnytt.js';
+import { aliases, mentions } from './names.js';
 
 /* global WEB, SITE */
 const NATIVE = Capacitor.isNativePlatform();
@@ -14,21 +17,21 @@ const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']
 
 /* ---------- Inställningar och lagring ---------- */
 
-const HOME = { hero: 'Nästa match', tv: 'Var visas matchen?', last: 'Senaste resultat', form: 'Form', pre: 'Inför matchen', next: 'Kommande matcher', table: 'Tabell', season: 'Säsongen i siffror',
+const HOME = { hero: 'Nästa match', tv: 'Var visas matchen?', last: 'Senaste resultat', news: 'Nyheter', form: 'Form', pre: 'Inför matchen', next: 'Kommande matcher', table: 'Tabell', season: 'Säsongen i siffror',
   trend: 'Målskillnad per match', squad: 'Bästa målskyttar', assists: 'Flest assist', cards: 'Flest kort', out: 'Skadade spelare' };
-const TABS = { home: 'Hem', matches: 'Matcher', table: 'Tabell', squad: 'Laget' };
+const TABS = { home: 'Hem', matches: 'Matcher', news: 'Nyheter', table: 'Tabell', squad: 'Laget' };
 const MATCH = { tv: 'Var visas matchen?', events: 'Mål och kort', subs: 'Byten', stats: 'Matchstatistik', lineups: 'Startelvor', h2h: 'Inbördes möten', form: 'Lagens form' };
 const TEAM = { season: 'Säsongen i siffror', split: 'Hemma och borta', trend: 'Målskillnad per match', records: 'Rekord och sviter', comps: 'Per tävling', tops: 'Topplistor', squad: 'Trupp' };
 // Färdiga nivåer. Allt kan sedan ändras var för sig.
 const LEVELS = {
-  lite: { home: ['hero', 'tv', 'last', 'next'], tabs: ['matches'], hide: ['m:subs', 'm:stats', 'm:lineups', 'm:h2h', 'm:form', 't:split', 't:trend', 't:records', 't:comps', 't:tops'] },
-  lagom: { home: ['hero', 'tv', 'last', 'form', 'next', 'table', 'squad'], tabs: ['matches', 'table', 'squad'], hide: ['m:subs', 'm:form', 't:trend', 't:records', 't:comps'] },
-  allt: { home: Object.keys(HOME), tabs: ['matches', 'table', 'squad'], hide: [] },
+  lite: { home: ['hero', 'tv', 'last', 'news', 'next'], tabs: ['matches', 'news'], hide: ['m:subs', 'm:stats', 'm:lineups', 'm:h2h', 'm:form', 't:split', 't:trend', 't:records', 't:comps', 't:tops'] },
+  lagom: { home: ['hero', 'tv', 'last', 'news', 'form', 'next', 'table', 'squad'], tabs: ['matches', 'news', 'table', 'squad'], hide: ['m:subs', 'm:form', 't:trend', 't:records', 't:comps'] },
+  allt: { home: Object.keys(HOME), tabs: ['matches', 'news', 'table', 'squad'], hide: [] },
 };
 const DEFAULTS = {
   teams: [], current: '', mode: 'auto', accent: 'club', hero: 'club', size: 'm', dense: false, shape: 'round',
   home: Object.keys(HOME).map(k => [k, true]), tabs: LEVELS.allt.tabs, hide: [], start: 'home',
-  notify: C.DEFAULT_NOTIFY,
+  notify: C.DEFAULT_NOTIFY, heads: true, v: 2,
 };
 const same = (a, b) => a.length === b.length && a.every(x => b.indexOf(x) >= 0);
 const level = () => Object.keys(LEVELS).filter(k => same(S.home.filter(h => h[1]).map(h => h[0]), LEVELS[k].home) && same(S.tabs, LEVELS[k].tabs) && same(S.hide, LEVELS[k].hide))[0] || '';
@@ -44,7 +47,14 @@ const store = {
 };
 const withDefaults = s => {
   const o = Object.assign({}, DEFAULTS, s);
-  // Rensar val från äldre versioner som hade nyheter.
+  // Nyheterna kom tillbaka i version 2. Lägg in dem för den som redan har appen.
+  if (s && s.v !== 2) {
+    o.v = 2;
+    o.tabs = ['matches', 'news', 'table', 'squad'].filter(t => t === 'news' || o.tabs.indexOf(t) >= 0);
+    const h = o.home.filter(x => x[0] !== 'news'), i = h.findIndex(x => x[0] === 'last');
+    h.splice(i + 1, 0, ['news', true]); o.home = h;
+  }
+  // Rensar val från äldre versioner.
   ['off', 'feeds', 'block', 'images'].forEach(k => delete o[k]);
   o.tabs = o.tabs.filter(t => TABS[t]); if (!TABS[o.start]) o.start = 'home';
   o.notify = Object.assign({}, C.DEFAULT_NOTIFY, o.notify);
@@ -170,6 +180,12 @@ async function refresh(manual) {
     Object.keys(d.tables || {}).forEach(k => { if (!d.tables[k].length) delete d.tables[k]; });
     if (Object.keys(d.tables || {}).length) { const n = errs.indexOf('tabell'); if (n >= 0) errs.splice(n, 1); }
   }
+  try {
+    // Rubrikerna är redan filtrerade när de hämtas. Här prövas de en gång till, och bara text och källa sparas.
+    const l = JSON.parse(await getOnce(NATIVE ? SITE + 'news.json' : 'news.json')), w = aliases(t);
+    if (Array.isArray(l)) d.heads = l.filter(n => n && okHeadline(n.title) && mentions(t.nat ? n.title : [n.title].concat(n.tags || []).join(' | '), w) && (!t.women || /dam|women|wsl/i.test(n.title)))
+      .slice(0, 60).map(n => ({ title: n.title, src: String(n.src), at: +n.at }));
+  } catch (e) { d.heads = (d.heads || []).filter(n => okHeadline(n.title)); }
   if (errs.length < 3) d.at = Date.now();
   d.errs = errs;
   if (S.teams.some(x => x.id === t.id)) { D[t.id] = d; store.set('data', D); }
@@ -233,7 +249,7 @@ const update = () => { const u = store.get('upd'); return REPO && u && u.v > VER
 /* ---------- Byggstenar ---------- */
 
 const P = {
-  home: '<path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/>', matches: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  home: '<path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/>', news: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/>', matches: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   table: '<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>',
   squad: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.2.8 3.5 2.7 3.5 5.5"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', sync: '<path d="M20 12a8 8 0 1 1-2.4-5.700M20 3.500V8h-4.5"/>',
@@ -312,6 +328,11 @@ function h2hSum(l) {
   return `${o.V} ${o.V === 1 ? 'vinst' : 'vinster'}, ${o.O} oavgjorda, ${o.F} ${o.F === 1 ? 'förlust' : 'förluster'}`;
 }
 
+const own = () => teamNews({ team: team(), matches: all(), group: myGroup(), squad: data().squad || [], now: Date.now() });
+const heads = () => (S.heads ? (data().heads || []).filter(n => n.at > Date.now() - 45 * 864e5) : []);
+const ownRow = n => { const b = `<span class="grow"><span class="nt">${esc(n.title)}</span>${n.text || n.at ? `<span class="small mute">${esc([n.text, n.at ? ago(n.at) : ''].filter(Boolean).join(' · '))}</span>` : ''}</span>`;
+  return n.match ? `<button class="row" data-a="match" data-v="${esc(n.match)}">${b}</button>` : `<div class="row">${b}</div>`; };
+const headRow = n => `<div class="row"><span class="grow"><span class="nt">${esc(n.title)}</span><span class="small mute">${esc(n.src)} · ${ago(n.at)}</span></span></div>`;
 function tableRows(g, short) {
   const me = team().id;
   let rows = g.rows;
@@ -335,6 +356,7 @@ const V = {
     const parts = {
       hero: () => hero(main),
       last: () => (last[0] && last[0] !== main ? card('Senaste resultat', matchRow(last[0])) : ''),
+      news: () => { const a = own().slice(0, 4), b = heads().slice(0, 3); return a.length + b.length ? card('Nyheter', a.map(ownRow).join('') + b.map(headRow).join(''), 'news') : ''; },
       form: () => (last.length ? card('Form', `<div class="form">${last.slice(0, 5).reverse().map(m => { const o = m[mine(m) === 'home' ? 'away' : 'home']; const r = result(m);
         return `<button data-a="match" data-v="${m.id}" aria-label="${RES[r]} mot ${esc(o.name)}"><span class="pill ${r}">${r}</span>${logo(o, 24)}<span class="num">${m.home.score}–${m.away.score}</span></button>`; }).join('')}</div>`) : ''),
       next: () => { const l = next.filter(m => m !== main).slice(0, 3); return l.length ? card('Kommande', l.map(matchRow).join(''), 'matches') : ''; },
@@ -366,6 +388,15 @@ const V = {
     l.forEach(m => { const x = new Date(m.at).toLocaleDateString('sv-SE', { month: 'long', year: 'numeric' });
       if (x !== mon) { out += (open ? '</section>' : '') + `<section class="card"><h2 class="month">${cap(x)}</h2>`; mon = x; open = true; } out += matchRow(m); });
     return seg('mtab', [['next', 'Kommande'], ['last', 'Resultat']], k) + (cs.length > 1 ? chips('comp', [['', 'Alla']].concat(cs), c) : '') + (l.length ? out + '</section>' : `<div class="card">${k === 'next' ? empty('Inga matcher inlagda', 'De visas här när spelschemat är klart.') : empty('Inga resultat ännu', 'De visas här efter första matchen.')}</div>`);
+  },
+  news() {
+    const a = own(), b = heads();
+    if (!a.length && !b.length) return nothing();
+    const tabs = [['own', 'Lagnytt'], ['heads', 'Rubriker']], p = S.heads && ui.news === 'heads' ? 'heads' : 'own';
+    const dated = a.filter(n => n.at).sort((x, y) => y.at - x.at), rest = a.filter(n => !n.at);
+    return (S.heads ? seg('news', tabs, p) : '') + (p === 'heads'
+      ? `<div class="card">${b.length ? b.map(headRow).join('') : empty('Inga rubriker om ' + esc(team().name) + ' just nu', 'Nya hämtas automatiskt. Under Lagnytt finns alltid något att läsa.')}</div><p class="stale">Rubrikerna är filtrerade för barn och visas utan bilder och länkar.</p>`
+      : (rest.length ? card('Just nu', rest.map(ownRow).join('')) : '') + (dated.length ? card('Resultat', dated.map(ownRow).join('')) : ''));
   },
   table() {
     const t = tables(), cs = [[team().slug, C.leagueName(team().slug, 'Liga')]].concat(comps()).filter((x, i, a) => t[x[0]] && a.findIndex(y => y[0] === x[0]) === i);
@@ -416,8 +447,8 @@ const seg = (a, opts, cur) => `<div class="seg">${opts.map(o => `<button data-a=
 function draw() {
   if (WEB && ui.install) { $('#app').innerHTML = installPage(); return; }
   const t = team();
-  if (!t) { $('#app').innerHTML = `<main><div class="welcome"><h1>Vilket lag håller du på?</h1><p>Välj lag, så samlas matcher, resultat och statistik här.</p></div>${picker()}</main>`; loadPicker(); return; }
-  const tabs = ['home'].concat(['matches', 'table', 'squad'].filter(x => S.tabs.indexOf(x) >= 0));
+  if (!t) { $('#app').innerHTML = `<main><div class="welcome"><h1>Vilket lag håller du på?</h1><p>Välj lag, så samlas matcher, nyheter och statistik här.</p></div>${picker()}</main>`; loadPicker(); return; }
+  const tabs = ['home'].concat(['matches', 'news', 'table', 'squad'].filter(x => S.tabs.indexOf(x) >= 0));
   if (tabs.indexOf(ui.tab) < 0) ui.tab = 'home';
   const d = data(), old = d.at && Date.now() - d.at > 3600e3 && !ui.busy;
   $('#app').innerHTML = `<main><header class="top"><button class="club" data-a="teams" aria-label="Byt lag, nu ${esc(t.name)}">${logo(t, 34)}<b class="cut">${esc(t.name)}</b>${ic('down', 18)}</button>
@@ -474,7 +505,7 @@ const pick = (label, key, opts, cur) => `<div class="set col"><span>${label}</sp
 const SHEETS = {
   teams: () => ['Mina lag', `<div class="card">${S.teams.map(t => `<button class="row" data-a="use" data-v="${t.id}">${logo(t, 32)}<span class="grow cut">${esc(t.name)}</span>${t.id === team().id ? '<span class="small mute">Visas nu</span>' : ''}</button>`).join('')}</div><button class="btn" data-a="add">Lägg till lag</button>${QR ? '<button class="btn plain" data-a="share">Dela appen med QR-kod</button>' : ''}<button class="btn plain" data-a="drop">Sluta följa ${esc(team().name)}</button>`],
   share: () => ['Dela appen', `<div class="card share"><div class="qr" role="img" aria-label="QR-kod till appens installationssida">${QR}</div><p>Skanna med mobilkameran för att installera. Fungerar på iPhone och Android.</p><p class="small mute">${esc(SITE.replace('https://', ''))}</p></div>`],
-  level: () => ['Hur mycket info vill du ha?', `<p class="mute">Du kan ändra allt senare under Anpassa.</p>${[['lite', 'Lite', 'Matcher och resultat'], ['lagom', 'Lagom', 'Även form, tabell, trupp och matchstatistik'], ['allt', 'Allt', 'All statistik, startelvor, inbördes möten, sviter och topplistor']].map(x => `<button class="card pickl" data-a="level" data-v="${x[0]}"><b>${x[1]}</b><span class="mute">${x[2]}</span></button>`).join('')}`],
+  level: () => ['Hur mycket info vill du ha?', `<p class="mute">Du kan ändra allt senare under Anpassa.</p>${[['lite', 'Lite', 'Matcher, resultat och nyheter'], ['lagom', 'Lagom', 'Även form, tabell, trupp och matchstatistik'], ['allt', 'Allt', 'All statistik, startelvor, inbördes möten, sviter och topplistor']].map(x => `<button class="card pickl" data-a="level" data-v="${x[0]}"><b>${x[1]}</b><span class="mute">${x[2]}</span></button>`).join('')}`],
   player(id) {
     const p = (data().squad || []).filter(x => x.id === id)[0];
     if (!p) return ['Spelare', ''];
@@ -492,9 +523,10 @@ const SHEETS = {
     <section class="card"><div class="head"><h2>Startsidan</h2></div>
       ${S.home.map((h, i) => `<div class="set" style="padding-right:4px"><button class="grow" role="switch" aria-checked="${h[1]}" data-a="home" data-v="${h[0]}" style="display:flex;align-items:center;gap:12px;min-height:44px"><span class="sw"></span>${HOME[h[0]]}</button>
         <button class="icon ${i ? '' : 'off'}" data-a="move" data-v="${i}" data-k="-1" ${i ? '' : 'disabled'} aria-label="Flytta upp ${HOME[h[0]]}">${ic('up', 20)}</button><button class="icon ${i < S.home.length - 1 ? '' : 'off'}" data-a="move" data-v="${i}" data-k="1" ${i < S.home.length - 1 ? '' : 'disabled'} aria-label="Flytta ner ${HOME[h[0]]}">${ic('down', 20)}</button></div>`).join('')}</section>
+    <section class="card"><div class="head"><h2>Nyheter</h2></div>${sw('Rubriker från nyhetssajter', 'heads', S.heads, 'Barnfiltrerade, utan bilder och länkar. Av visar bara lagnytt.')}</section>
     <section class="card"><div class="head"><h2>Matchsidan</h2></div>${Object.keys(MATCH).map(k => sw(MATCH[k], 'm:' + k, show('m:' + k))).join('')}</section>
     <section class="card"><div class="head"><h2>Lagsidan</h2></div>${Object.keys(TEAM).map(k => sw(TEAM[k], 't:' + k, show('t:' + k))).join('')}</section>
-    <section class="card"><div class="head"><h2>Flikar</h2></div>${['matches', 'table', 'squad'].map(x => sw(TABS[x], 'tab:' + x, S.tabs.indexOf(x) >= 0)).join('')}
+    <section class="card"><div class="head"><h2>Flikar</h2></div>${['matches', 'news', 'table', 'squad'].map(x => sw(TABS[x], 'tab:' + x, S.tabs.indexOf(x) >= 0)).join('')}
       <div class="set col"><label for="start">Öppna appen på</label><select id="start">${['home'].concat(S.tabs).map(x => `<option value="${x}" ${x === S.start ? 'selected' : ''}>${TABS[x]}</option>`).join('')}</select></div></section>`,
       look: () => `<section class="card"><div class="head"><h2>Utseende</h2></div>
       ${pick('Tema', 'mode', [['auto', 'Auto'], ['light', 'Ljust'], ['dark', 'Mörkt'], ['black', 'Svart']], S.mode)}
@@ -568,7 +600,14 @@ function startWeb() {
   const alone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   let skip = false; try { skip = !!sessionStorage.getItem('skip'); } catch (e) { /* visa guiden */ }
   ui.install = !alone && !skip;
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline:', e));
+  if ('serviceWorker' in navigator) {
+    const sw = navigator.serviceWorker, had = !!sw.controller, t0 = Date.now();
+    let stale = false;
+    const swap = () => { if (stale && !ui.sheet && !ui.q) { stale = false; location.reload(); } };
+    // Ny version hämtad: ladda om direkt vid start, annars nästa gång appen öppnas, aldrig mitt i något.
+    sw.addEventListener('controllerchange', () => { if (!had) return; stale = true; if (document.hidden || Date.now() - t0 < 15000) swap(); });
+    sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (document.hidden) return; swap(); r.update().catch(() => {}); }), e => console.warn('Offline:', e));
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); ui.prompt = e; if (ui.install) draw(); });
   addEventListener('appinstalled', () => { ui.prompt = null; ui.done = true; if (ui.install) draw(); });
@@ -625,7 +664,7 @@ const A = {
     c[0].scrollLeft = pos[0] || 0; c[1].scrollLeft = c[1].querySelector('[aria-pressed=true]').previousElementSibling ? pos[1] || 0 : 0;
     loadPicker();
   },
-  comp(v) { ui.comp = v; draw(); }, part(v) { ui.part = v; draw(); scrollTo(0, 0); }, mpart(v) { ui.mpart = v; sheet(); }, setpart(v) { ui.set = v; sheet(); $('.panel').scrollTop = 0; },
+  comp(v) { ui.comp = v; draw(); }, news(v) { ui.news = v; draw(); scrollTo(0, 0); }, part(v) { ui.part = v; draw(); scrollTo(0, 0); }, mpart(v) { ui.mpart = v; sheet(); }, setpart(v) { ui.set = v; sheet(); $('.panel').scrollTop = 0; },
   player(v) { const b = ui.sheet; sheet('player', v); ui.sheet.back = b; },
   level(v) { setLevel(v); if (ui.sheet.k === 'level') { sheet(null); save(); } else redo(); },
   pick(v, el) {
@@ -675,7 +714,7 @@ const A = {
   },
   reset() {
     if (!confirm('Återställa utseende, startsida och flikar?')) return;
-    ['mode', 'accent', 'hero', 'size', 'dense', 'shape', 'home', 'tabs', 'hide', 'start'].forEach(k => { S[k] = DEFAULTS[k]; }); redo();
+    ['mode', 'accent', 'hero', 'size', 'dense', 'shape', 'home', 'tabs', 'hide', 'heads', 'start'].forEach(k => { S[k] = DEFAULTS[k]; }); redo();
   },
 };
 

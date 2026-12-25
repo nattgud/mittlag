@@ -1,15 +1,19 @@
 // Barnläget är permanent. De här testerna stoppar publiceringen om något av det tas bort.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { safe } from '../src/core.js';
 
 const src = f => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
-test('inga nyheter, egna flöden eller länkar ut', () => {
-  const app = src('app.js'), core = src('core.js');
-  assert.ok(!/window\.open|Browser\.open|location\.href|<iframe|target="_blank"/.test(app));
-  assert.ok(!/href="?(\$|http)/.test(app)); assert.ok(!/type="url"/.test(app));
-  assert.ok(!/\/news|\/rss|parseFeed|<item|articles|headline|data-a="open"/i.test(app + core)); assert.ok(!existsSync(new URL('../feeds.mjs', import.meta.url)));
+test('inga länkar ut, inga egna flöden och inga bilder i nyheter', () => {
+  const app = src('app.js'), all = app + src('core.js') + src('lagnytt.js') + src('names.js') + src('filter.js');
+  assert.ok(!/window\.open|Browser\.open|location\.href|<iframe|target="_blank"/.test(all));
+  assert.ok(!/href="?(\$|http)/.test(all)); assert.ok(!/type="url"/.test(all)); assert.ok(!/parseFeed|\/rss/.test(all));
+  const row = app.slice(app.indexOf('const headRow'), app.indexOf('function tableRows(')); assert.ok(!/<img|<a |<button|data-a/.test(row));
+});
+test('rubriker filtreras både vid hämtning och i appen', () => {
+  assert.ok(/okHeadline\(n\.title, n\.text\)/.test(readFileSync(new URL('../feeds.mjs', import.meta.url), 'utf8')));
+  assert.ok(/l\.filter\(n => n && okHeadline\(n\.title\)/.test(src('app.js')));
 });
 test('data hämtas bara från godkända adresser', () => {
   const hosts = new Set((src('app.js') + src('core.js') + src('tv.js') + src('runner.js')).match(/https:\/\/[a-z0-9.-]+/g));

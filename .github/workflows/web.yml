@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**.md', 'android/**', 'ios/**']
+  schedule:
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,8 +19,11 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci --ignore-scripts && node node_modules/esbuild/install.js
-      - run: node --test test/core.test.mjs test/barn.test.mjs
+      - run: node --test test/core.test.mjs test/barn.test.mjs test/news.test.mjs
       - run: node build.mjs web
+      - run: |
+          git fetch -q origin gh-pages && git show FETCH_HEAD:news.json > /tmp/news.json || true
+          node feeds.mjs web /tmp/news.json
       # En enda commit på grenen gh-pages, så att repot inte växer.
       - run: |
           cd web && git init -qb gh-pages && git add -A

@@ -4,7 +4,7 @@
   "description": "Allt om ditt favoritlag",
   "scripts": {
     "build": "node build.mjs && cap sync",
-    "test": "node --test test/core.test.mjs test/barn.test.mjs"
+    "test": "node --test test/core.test.mjs test/barn.test.mjs test/news.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

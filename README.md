@@ -4,7 +4,7 @@ App för Android och iPhone med matcher, resultat, tabeller, statistik, startelv
 
 ## Barnsäker
 
-Appen är alltid i barnläge och det finns ingen inställning för att stänga av det. Den har inga nyheter, annonser, chattar, egna flöden eller länkar ut. Webbläsaren stoppar dessutom allt som inte kommer från appen själv, matchkällan eller klubbmärkena. `test/barn.test.mjs` stoppar publiceringen om något av detta ändras.
+Appen är alltid i barnläge och det finns ingen inställning för att stänga av det. Den har inga annonser, chattar, egna flöden eller länkar ut. **Lagnytt** skrivs av appen själv utifrån matchdatan. **Rubriker** från nyhetssajter visas som ren text och måste klara `src/filter.js` två gånger: när de hämtas och i appen. Inget filter är helt felfritt, så rubrikerna går att slå av under Anpassa > Info. Webbläsaren stoppar dessutom allt som inte kommer från appen själv, matchkällan eller klubbmärkena. `test/barn.test.mjs` stoppar publiceringen om något av detta ändras.
 
 ## Installera
 
@@ -27,7 +27,7 @@ Lägg in två hemligheter under **Settings > Secrets and variables > Actions**: 
 
 ## Webbversionen
 
-`web.yml` bygger webbversionen till grenen `gh-pages`, som visas med GitHub Pages.
+`web.yml` bygger webbversionen och hämtar rubriker var 30:e minut till grenen `gh-pages`, som visas med GitHub Pages. GitHub kan pausa schemat om repot är orört i 60 dagar. Starta det då igen under **Actions**.
 
 ## Notiser på Android
 
