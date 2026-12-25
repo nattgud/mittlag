@@ -1,0 +1,32 @@
+{
+  "country": "Sverige",
+  "checked": "2026-12-25",
+  "services": {
+    "svt": ["SVT Play", "https://www.svtplay.se/"],
+    "tv4": ["TV4 Play", "https://www.tv4play.se/"],
+    "viaplay": ["Viaplay", "https://viaplay.se/"],
+    "disney": ["Disney+", "https://www.disneyplus.com/"],
+    "prime": ["Prime Video", "https://www.primevideo.com/"],
+    "apple": ["Apple TV", "https://tv.apple.com/"],
+    "dazn": ["FIFA+ hos DAZN", "https://www.dazn.com/"]
+  },
+  "rules": [
+    { "in": ["uefa.w.nations", "fifa.wworldq.uefa", "fifa.friendly.w"], "team": "2764", "until": "2028-12-31", "free": "all", "on": ["svt"], "note": "SVT visar damlandslagets matcher gratis och utan konto." },
+    { "in": ["fifa.wwc"], "from": "2027-01-01", "until": "2027-12-31", "free": "all", "on": ["svt", "tv4"], "note": "Dam-VM 2027 delas mellan SVT och TV4." },
+    { "in": ["uefa.euro"], "from": "2028-01-01", "until": "2028-12-31", "free": "some", "on": ["svt", "tv4"], "note": "EM 2028 delas mellan SVT och TV4. Matcherna i SVT är gratis." },
+    { "in": ["swe.1"], "until": "2031-12-31", "free": "some", "on": ["tv4"], "note": "Utvalda matcher i TV4 och TV12 går att streama gratis medan de sänds. Övriga kräver abonnemang." },
+    { "in": ["uefa.wchampions"], "until": "2030-06-30", "free": "some", "on": ["tv4", "disney"], "note": "TV4 visar 13 matcher per säsong i fri tv, finalen inräknad. Övriga kräver abonnemang." },
+    { "in": ["uefa.nations", "uefa.euroq", "fifa.worldq.uefa"], "until": "2028-12-31", "free": "none", "on": ["viaplay"] },
+    { "in": ["fifa.friendly"], "team": "466", "until": "2028-12-31", "free": "none", "on": ["viaplay"] },
+    { "in": ["eng.1"], "until": "2028-06-30", "free": "none", "on": ["viaplay", "prime"], "note": "Prime Video har bara vissa matcher." },
+    { "in": ["eng.2", "eng.fa", "eng.league_cup"], "until": "2028-06-30", "free": "none", "on": ["viaplay"] },
+    { "in": ["esp.1"], "until": "2030-06-30", "free": "none", "on": ["disney"] },
+    { "in": ["ita.1"], "until": "2027-06-30", "free": "none", "on": ["tv4"] },
+    { "in": ["ger.1", "fra.1"], "until": "2029-06-30", "free": "none", "on": ["viaplay"] },
+    { "in": ["usa.1"], "until": "2029-12-31", "free": "check", "on": ["apple"] },
+    { "in": ["uefa.champions"], "until": "2027-06-30", "free": "none", "on": ["viaplay"] },
+    { "in": ["uefa.champions"], "from": "2027-07-01", "until": "2031-06-30", "free": "none", "on": ["disney"] },
+    { "in": ["uefa.europa", "uefa.europa.conf"], "until": "2031-06-30", "free": "none", "on": ["disney"] }
+  ],
+  "fallback": { "on": ["dazn"], "note": "Ingen svensk sändning är bekräftad. FIFA+ visar utvalda matcher gratis från hela världen. Kolla också klubbens och förbundets egna kanaler." }
+}

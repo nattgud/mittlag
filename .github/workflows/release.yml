@@ -1,0 +1,77 @@
+name: Bygg och släpp
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - name: Kontrollera signeringsnyckel
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Lägg till KEYSTORE_BASE64 och KEYSTORE_PASSWORD under Settings > Secrets and variables > Actions."; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/mittlag.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/mittlag.p12" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+        working-directory: android
+      - run: mkdir out && cp android/app/build/outputs/apk/release/app-release.apk out/MittLag.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: android, path: out/, if-no-files-found: error }
+
+  ios:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Bygg osignerad IPA
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+          mkdir -p Payload out
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry out/MittLag.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with: { name: ios, path: out/, if-no-files-found: error }
+
+  release:
+    needs: [android, ios]
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with: { path: out, merge-multiple: true }
+      - run: node release.mjs out
+      - run: |
+          gh release create "v${{ github.run_number }}" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Mitt Lag ${{ github.run_number }}" \
+            --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,29 @@
+{
+  "name": "mittlag",
+  "version": "1.0.0",
+  "description": "Allt om ditt favoritlag",
+  "scripts": {
+    "build": "node build.mjs && cap sync",
+    "test": "node --test test/core.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/background-runner": "^4.1.0",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@fontsource-variable/archivo": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "qrcode": "^1.5.4"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  }
+}

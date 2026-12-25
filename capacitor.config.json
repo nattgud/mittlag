@@ -1,0 +1,18 @@
+{
+  "appId": "se.mittlag.app",
+  "appName": "Mitt Lag",
+  "webDir": "www",
+  "backgroundColor": "#0f1720",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "BackgroundRunner": {
+      "label": "se.mittlag.app.check",
+      "src": "runner.js",
+      "event": "check",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    },
+    "LocalNotifications": { "smallIcon": "ic_stat_lag", "iconColor": "#2f9e63" }
+  }
+}
