@@ -16,7 +16,7 @@ App för Android och iPhone med matcher, resultat, tabeller, statistik, startelv
 
 Varje push till `main` bygger appen och skapar en release. Appen visar en ruta när en ny version finns, om repot är publikt.
 
-Två hemligheter krävs under **Settings > Secrets and variables > Actions**: `KEYSTORE_BASE64` och `KEYSTORE_PASSWORD`. Spara nyckeln på ett säkert ställe. Utan samma nyckel går befintliga installationer inte att uppdatera.
+Lägg in två hemligheter under **Settings > Secrets and variables > Actions**: `KEYSTORE_BASE64` och `KEYSTORE_PASSWORD`. Utan dem byggs bara en testversion som måste avinstalleras före nästa version. Spara nyckeln på ett säkert ställe. Utan samma nyckel går befintliga installationer inte att uppdatera.
 
 ## Var matcher visas
 

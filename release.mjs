@@ -9,6 +9,7 @@ await QRCode.toFile(`${dir}/QR-kod.png`, page, { width: 1200, margin: 4, errorCo
 
 const ipa = existsSync(`${dir}/MittLag.ipa`);
 let notes = `## Installera på Android\n\n### [➡️ Tryck här för att ladda ner](${dl}MittLag.apk)\n\n1. Öppna filen när den är nedladdad.\n2. Tillåt installation från webbläsaren om telefonen frågar.\n3. Tryck på Installera.\n`;
+if (process.env.TEST_KEY) notes += '\n> **Testversion.** Avinstallera den innan du installerar nästa version. Inställningarna försvinner då.\n';
 if (ipa) {
   copyFileSync('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', `${dir}/ikon.png`);
   writeFileSync(`${dir}/altstore.json`, JSON.stringify({

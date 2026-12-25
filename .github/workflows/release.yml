@@ -10,22 +10,33 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+    outputs:
+      test: ${{ steps.key.outputs.test }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - name: Kontrollera signeringsnyckel
+      - name: Förbered signeringsnyckel
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::Lägg till KEYSTORE_BASE64 och KEYSTORE_PASSWORD under Settings > Secrets and variables > Actions."; exit 1
+          KEYSTORE_FILE="$RUNNER_TEMP/mittlag.p12"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -di > "$KEYSTORE_FILE"
+            keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias mittlag > /dev/null
+          else
+            echo "::warning::KEYSTORE_BASE64 och KEYSTORE_PASSWORD saknas. Bygger en testversion med en tillfällig nyckel, som inte går att uppdatera."
+            KEYSTORE_PASSWORD=$(openssl rand -hex 16)
+            echo "::add-mask::$KEYSTORE_PASSWORD"
+            keytool -genkeypair -keystore "$KEYSTORE_FILE" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias mittlag -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mitt Lag test"
+            echo "test=1" >> "$GITHUB_OUTPUT"
           fi
-          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/mittlag.p12"
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/mittlag.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -69,6 +80,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { path: out, merge-multiple: true }
       - run: node release.mjs out
+        env:
+          TEST_KEY: ${{ needs.android.outputs.test }}
       - run: |
           gh release create "v${{ github.run_number }}" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Mitt Lag ${{ github.run_number }}" \
