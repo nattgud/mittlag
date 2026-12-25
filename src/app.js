@@ -365,7 +365,7 @@ const V = {
         const m = next[0], x = m && d.pre && d.pre.id === m.id && d.pre.x;
         if (!x || m.state !== 'pre') return '';
         const w = mine(m), o = other(m), g = inGroup(tables()[m.slug]), r = g && g.rows.filter(y => y.id === o.id)[0], f = x.last[w === 'home' ? 'away' : 'home'];
-        const b = (r ? `<div class="set"><span class="grow mute">Tabellplats</span><b>${r.rank}</b></div>` : '') + (f.length ? `<div class="set"><span class="grow mute">Form</span>${formPills(f)}</div>` : '') + (x.h2h.length ? `<div class="set"><span class="grow mute">Senaste ${x.h2h.length} mötena</span><span class="small" style="text-align:right">${h2hSum(x.h2h)}</span></div>` : '');
+        const b = (r ? `<div class="set"><span class="grow mute">Tabellplats</span><b>${r.rank}</b></div>` : '') + (f.length ? `<div class="set"><span class="grow mute">Form</span>${formPills(f)}</div>` : '') + (x.h2h.length ? `<div class="set"><span class="grow mute">Tidigare möten</span><span class="small" style="text-align:right">${h2hSum(x.h2h)}</span></div>` : '');
         return b ? `<section class="card"><div class="head"><h2 class="cut">Inför ${esc(o.name)}</h2><button class="more" data-a="match" data-v="${m.id}">Mer</button></div>${b}</section>` : '';
       },
     };
