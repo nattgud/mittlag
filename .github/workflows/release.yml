@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: release
+  cancel-in-progress: true
 
 jobs:
   android:
@@ -48,7 +51,6 @@ jobs:
 
   ios:
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -67,12 +69,11 @@ jobs:
         with: { name: ios, path: out/, if-no-files-found: error }
 
   release:
-    needs: [android, ios]
-    if: ${{ !cancelled() && needs.android.result == 'success' }}
+    needs: android
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
+    steps: &steps
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
@@ -82,9 +83,22 @@ jobs:
       - run: node release.mjs out
         env:
           TEST_KEY: ${{ needs.android.outputs.test }}
-      - run: |
-          gh release create "v${{ github.run_number }}" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Mitt Lag ${{ github.run_number }}" \
-            --notes-file notes.md
+      - name: Skapa eller komplettera releasen
+        run: |
+          TAG="v${{ github.run_number }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mitt Lag ${{ github.run_number }}" --notes-file notes.md
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # iPhone-filen läggs till när den är klar, så att Android inte behöver vänta.
+  release-ios:
+    needs: [android, ios, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps: *steps
