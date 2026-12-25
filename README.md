@@ -17,7 +17,7 @@ Appen startar offline och visar det som hämtades senast. Den kan inte skicka no
 
 ## Släpp en ny version
 
-Varje push till `main` bygger appen och skapar en release. Appen visar en ruta när en ny version finns, om repot är publikt.
+Varje push till `main` publicerar webbversionen. Android-appen byggs bara när du startar **Bygg och släpp** under Actions.
 
 Lägg in två hemligheter under **Settings > Secrets and variables > Actions**: `KEYSTORE_BASE64` och `KEYSTORE_PASSWORD`. Utan dem byggs bara en testversion som måste avinstalleras före nästa version. Spara nyckeln på ett säkert ställe. Utan samma nyckel går befintliga installationer inte att uppdatera.
 

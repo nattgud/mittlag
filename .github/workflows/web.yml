@@ -22,8 +22,7 @@ jobs:
       - run: node --test test/core.test.mjs test/barn.test.mjs test/news.test.mjs
       - run: node build.mjs web
       - run: |
-          git fetch -q origin gh-pages && git show FETCH_HEAD:news.json > /tmp/news.json || true
-          node feeds.mjs web /tmp/news.json
+          echo '[]' > web/news.json
       # En enda commit på grenen gh-pages, så att repot inte växer.
       - run: |
           cd web && git init -qb gh-pages && git add -A

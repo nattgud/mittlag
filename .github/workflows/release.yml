@@ -1,8 +1,6 @@
 name: Bygg och släpp
+# Android och iPhone-filer byggs bara när man startar det för hand under Actions.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,7 +49,6 @@ jobs:
 
   # iPhone använder webbversionen. Den här körs bara när man startar bygget för hand.
   ios:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
