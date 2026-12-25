@@ -142,6 +142,13 @@ nav div { max-width: 640px; margin: auto; display: flex; }
 .share { padding: 24px var(--pad); display: grid; gap: 8px; justify-items: center; text-align: center; }
 .qr { width: min(280px, 78vw); background: #fff; border-radius: calc(var(--r) / 2); overflow: hidden; margin-bottom: 8px; } .qr svg { width: 100%; height: auto; }
 
+.inst { min-height: 100vh; min-height: 100dvh; justify-content: center; text-align: center; padding-top: calc(var(--top) + 24px); padding-bottom: calc(var(--bot) + 24px); }
+.inst > img { border-radius: 20px; margin: 0 auto; } .inst h1 { font-size: 2.2rem; line-height: 1; font-weight: 800; font-stretch: 86%; } .inst > p { margin: 0 auto; max-width: 34ch; }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; text-align: left; } .step { display: flex; align-items: center; gap: 14px; padding: 16px var(--pad); } .step + .step { border-top: 1px solid var(--line); } .step svg { color: var(--accent); width: 28px; height: 28px; }
+.stepn { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 750; flex: none; }
+a.btn { display: grid; place-items: center; text-decoration: none; } .big1 { min-height: 60px; font-size: 1.2rem; margin-top: 8px; }
+.link { color: var(--mute); text-decoration: underline; min-height: 44px; align-self: center; text-align: center; }
+
 /* Paneler */
 .panel { position: fixed; inset: 0; background: var(--bg); z-index: 10; overflow-y: auto; overscroll-behavior: contain; animation: up .22s ease-out; }
 .panel.still { animation: none; }

@@ -7,6 +7,7 @@ import * as C from './core.js';
 import { GROUPS, isFriendly } from './leagues.js';
 import { useRights, whereToWatch } from './tv.js';
 
+/* global WEB, SITE */
 const NATIVE = Capacitor.isNativePlatform();
 const RUNNER = 'se.mittlag.app.check';
 const $ = s => document.querySelector(s);
@@ -158,7 +159,10 @@ async function refresh(manual) {
       if (nx) try { d.pre = { id: nx.id, x: await C.loadSummary(get, nx) }; ui.extra[nx.id] = d.pre.x; } catch (e) { /* visas utan förhandsinfo */ }
     }),
     part('nyheter', async () => {
-      const r = await C.loadNews(get, t, S);
+      // Webbläsare får inte läsa RSS från andra sidor, så webbversionen har en färdig fil bredvid sig.
+      let pre = null;
+      if (WEB) try { pre = JSON.parse(await get('news.json')); } catch (e) { pre = {}; }
+      const r = await C.loadNews(get, t, pre ? Object.assign({}, S, { prefetched: pre }) : S);
       if (r.none) throw new Error();
       const block = S.block, offs = S.off;
       d.news = C.mergeNews((d.news || []).filter(n => offs.indexOf(n.sid) < 0 && !(block.length && C.mentions(n.title, block))), r.items);
@@ -427,6 +431,7 @@ const nothing = () => (ui.busy ? '<div class="skel" style="height:200px"></div><
 const seg = (a, opts, cur) => `<div class="seg">${opts.map(o => `<button data-a="${a}" data-v="${o[0]}" aria-pressed="${o[0] === cur}">${o[1]}</button>`).join('')}</div>`;
 
 function draw() {
+  if (WEB && ui.install) { $('#app').innerHTML = installPage(); return; }
   const t = team();
   if (!t) { $('#app').innerHTML = `<main><div class="welcome"><h1>Vilket lag håller du på?</h1><p>Välj lag, så samlas matcher, resultat och nyheter här.</p></div>${picker()}</main>`; loadPicker(); return; }
   const tabs = ['home'].concat(['matches', 'news', 'table', 'squad'].filter(x => S.tabs.indexOf(x) >= 0));
@@ -487,7 +492,7 @@ const wordBox = (id, label, ph, words) => `<div class="set col"><span>${label}</
 
 const SHEETS = {
   teams: () => ['Mina lag', `<div class="card">${S.teams.map(t => `<button class="row" data-a="use" data-v="${t.id}">${logo(t, 32)}<span class="grow cut">${esc(t.name)}</span>${t.id === team().id ? '<span class="small mute">Visas nu</span>' : ''}</button>`).join('')}</div><button class="btn" data-a="add">Lägg till lag</button>${QR ? '<button class="btn plain" data-a="share">Dela appen med QR-kod</button>' : ''}<button class="btn plain" data-a="drop">Sluta följa ${esc(team().name)}</button>`],
-  share: () => ['Dela appen', `<div class="card share"><div class="qr" role="img" aria-label="QR-kod till appens installationssida">${QR}</div><p>Skanna med kameran för att installera Mitt Lag.</p><p class="small mute">github.com/${esc(REPO)}/releases/latest</p></div>`],
+  share: () => ['Dela appen', `<div class="card share"><div class="qr" role="img" aria-label="QR-kod till appens installationssida">${QR}</div><p>Skanna med mobilkameran för att installera. Fungerar på iPhone och Android.</p><p class="small mute">${esc(SITE.replace('https://', ''))}</p></div>`],
   level: () => ['Hur mycket info vill du ha?', `<p class="mute">Du kan ändra allt senare under Anpassa.</p>${[['lite', 'Lite', 'Matcher, resultat och nyheter'], ['lagom', 'Lagom', 'Även form, tabell, trupp och matchstatistik'], ['allt', 'Allt', 'All statistik, startelvor, inbördes möten, sviter och topplistor']].map(x => `<button class="card pickl" data-a="level" data-v="${x[0]}"><b>${x[1]}</b><span class="mute">${x[2]}</span></button>`).join('')}`],
   player(id) {
     const p = (data().squad || []).filter(x => x.id === id)[0];
@@ -519,7 +524,7 @@ const SHEETS = {
       ${pick('Textstorlek', 'size', [['s', 'Liten'], ['m', 'Normal'], ['l', 'Stor']], S.size)}
       ${pick('Form', 'shape', [['round', 'Rundad'], ['sharp', 'Kantig']], S.shape)}
       ${sw('Kompakt layout', 'dense', S.dense)}${sw('Bilder i nyheter', 'images', S.images)}</section><section class="card"><div class="set"><span class="grow">Återställ utseende och info</span><button class="btn warn" data-a="reset">Återställ</button></div>${VERSION ? `<div class="set"><span class="grow mute">Version</span>${VERSION}</div>` : ''}</section>`,
-      notis: () => `<section class="card"><div class="head"><h2>Notiser</h2></div>${sw('Notiser', 'n:on', n.on, 'För alla lag du följer')}
+      notis: () => WEB ? calendarSettings() : `<section class="card"><div class="head"><h2>Notiser</h2></div>${sw('Notiser', 'n:on', n.on, 'För alla lag du följer')}
       <div class="set col ${n.on ? '' : 'off'}"><label for="rem">Påminn före avspark</label><select id="rem" ${n.on ? '' : 'disabled'}>${[[0, 'Aldrig'], [15, '15 minuter'], [30, '30 minuter'], [60, '1 timme'], [180, '3 timmar'], [1440, '1 dag']].map(o => `<option value="${o[0]}" ${o[0] === n.reminder ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
       ${[['lineup', 'Startelvan klar'], ['start', 'Avspark'], ['goal', 'Mål'], ['half', 'Halvtid'], ['red', 'Röda kort'], ['final', 'Slutresultat'], ['change', 'Ändrade matchtider'], ['news', 'Nyheter']].map(x => sw(x[1], 'n:' + x[0], n[x[0]], '', !n.on)).join('')}
       <p class="note">Påminnelser kommer i tid. Övriga notiser kan dröja 15 minuter eller mer, eftersom telefonen bestämmer när appen får kontrollera i bakgrunden.</p></section>`,
@@ -580,6 +585,47 @@ const redo = again => { save(); sheet(); if (again) refresh(); };
 let toastT;
 function toast(s) { const t = $('#toast'); t.textContent = s; t.className = 'on'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3200); }
 
+/* ---------- Webbversionen (iPhone) ---------- */
+
+const UA = navigator.userAgent;
+const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(UA);
+function startWeb() {
+  const alone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let skip = false; try { skip = !!sessionStorage.getItem('skip'); } catch (e) { /* visa guiden */ }
+  ui.install = !alone && !skip;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline:', e));
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ui.prompt = e; if (ui.install) draw(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && team() && !ui.busy && !ui.install && Date.now() - (data().at || 0) > 120e3) refresh(); });
+}
+const SHARE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5l4-4 4 4M7 10H5v11h14V10h-2"/></svg>';
+const PLUS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+function installPage() {
+  const step = (n, icon, h, p) => `<li class="step"><span class="stepn">${n}</span><span class="grow"><b>${h}</b>${p ? `<br><span class="small mute">${p}</span>` : ''}</span>${icon}</li>`;
+  const apk = 'https://github.com/' + REPO + '/releases/latest/download/MittLag.apk';
+  const body = IOS ? `<ol class="card steps">${step(1, SHARE, 'Tryck på Dela', 'Syns inte knappen? Tryck på ••• först.')}${step(2, PLUS, 'Välj Lägg till på hemskärmen', 'Skrolla ner i listan om den inte syns.')}${step(3, '', 'Tryck på Lägg till', 'Öppna sedan Mitt Lag från hemskärmen.')}</ol>`
+    : ANDROID ? `<a class="btn big1" href="${esc(apk)}">Installera appen</a><p class="small mute">Öppna filen när den är hämtad. Tillåt installation om telefonen frågar.</p>${ui.prompt ? '<button class="btn plain" data-a="pwa">Snabbinstallera utan notiser</button>' : ''}`
+    : `<div class="card share"><div class="qr" role="img" aria-label="QR-kod">${QR}</div><p>Skanna med mobilen för att installera.</p></div>`;
+  return `<main class="inst"><img src="ikon-192.png" width="84" height="84" alt=""><h1>Mitt Lag</h1><p class="mute">Allt om ditt favoritlag. Gratis och utan konto.</p>${body}<button class="link" data-a="skip">Fortsätt i webbläsaren</button></main>`;
+}
+const upcoming = () => S.teams.reduce((a, t) => a.concat((D[t.id] || {}).matches || []), []).filter((m, i, a) => m.state === 'pre' && m.timeSet && !C.isOff(m) && m.at > Date.now() && a.findIndex(x => x.id === m.id) === i);
+function calendarSettings() {
+  const n = upcoming().length;
+  return `<section class="card"><div class="head"><h2>Påminnelser</h2></div><p class="note" style="padding-top:0">På iPhone kan appen inte skicka notiser när den är stängd. Lägg in matcherna i kalendern, så påminner den dig före avspark.</p>
+    <div class="set col"><label for="rem">Påminn före avspark</label><select id="rem">${[[0, 'Ingen påminnelse'], [15, '15 minuter'], [30, '30 minuter'], [60, '1 timme'], [180, '3 timmar'], [1440, '1 dag']].map(o => `<option value="${o[0]}" ${o[0] === S.notify.reminder ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+    <div class="note">${n ? `<button class="btn" data-a="cal">Lägg till ${n} ${n === 1 ? 'match' : 'matcher'} i kalendern</button>` : 'Inga kommande matcher med klar tid.'}</div><p class="note">Gör om det när nya matcher har tillkommit eller flyttats.</p></section>`;
+}
+async function calendar() {
+  const text = C.makeCalendar(upcoming().map(m => ({ m, where: tvShort(m).replace(/^ · /, '') })), S.notify.reminder, Date.now());
+  const file = new File([text], 'mitt-lag.ics', { type: 'text/calendar' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file] });
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+}
+
 /* ---------- Händelser ---------- */
 
 function markSeen() { const s = {}; (data().news || []).forEach(n => { s[n.id] = 1; }); ui.seenBefore = Object.keys(s).length ? s : null; }
@@ -589,7 +635,9 @@ const A = {
   tab(v) { ui.tab = v; draw(); scrollTo(0, 0); },
   mtab(v) { ui.matchTab = v; draw(); },
   refresh() { if (!ui.busy) refresh(true); },
-  settings() { sheet('settings'); }, share() { sheet('share'); }, newsset() { ui.set = 'news'; sheet('settings'); }, teams() { sheet('teams'); }, close() { back(); },
+  settings() { sheet('settings'); }, skip() { ui.install = false; try { sessionStorage.setItem('skip', '1'); } catch (e) { /* frågar igen nästa gång */ } draw(); if (team()) refresh(); },
+  async pwa() { if (ui.prompt) { ui.prompt.prompt(); const r = await ui.prompt.userChoice; ui.prompt = null; if (r.outcome === 'accepted') toast('Mitt Lag läggs på hemskärmen'); draw(); } },
+  cal: calendar, share() { sheet('share'); }, newsset() { ui.set = 'news'; sheet('settings'); }, teams() { sheet('teams'); }, close() { back(); },
   add() { ui.q = ''; sheet('add'); loadPicker(); },
   use: useTeam,
   open(v) { if (/^https:\/\//.test(v)) { if (NATIVE) Browser.open({ url: v }); else window.open(v, '_blank', 'noopener'); } },
@@ -690,7 +738,7 @@ document.addEventListener('submit', async e => {
       if (!C.parseFeed(xml, { id: 'x', name: 'x' }).length) return toast('Inga nyheter hittades på adressen.');
       S.feeds = S.feeds.concat({ id: 'f' + C.hash(v), name: host, url: v, all: showAll });
       toast('Tillagt'); redo(true);
-    } catch (err) { toast('Flödet kunde inte hämtas.'); }
+    } catch (err) { toast(WEB ? 'Flödet går inte att läsa i webbversionen.' : 'Flödet kunde inte hämtas.'); }
   }
 });
 // Bilder som inte kan hämtas ersätts av lagets förkortning.
@@ -708,6 +756,7 @@ if (NATIVE) {
 }
 setInterval(() => { if (!document.hidden && team() && !ui.busy) live(); }, 30000);
 
+if (WEB) startWeb();
 theme(); markSeen(); draw();
-pullRunner().then(() => { draw(); if (team()) refresh(); checkUpdate(); });
+pullRunner().then(() => { draw(); if (team() && !ui.install) refresh(); checkUpdate(); });
 checkRights();

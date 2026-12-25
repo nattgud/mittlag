@@ -87,3 +87,12 @@ test('landskällor hämtas bara för rätt land', async () => {
   const urls = []; const g = async u => { urls.push(u); return u.includes('/news') ? '{}' : '<rss></rss>'; };
   await C.loadNews(g, { id: '1', name: 'Juventus', slug: 'ita.1' }, {}); assert.ok(urls.some(u => u.includes('italia'))); assert.ok(!urls.some(u => u.includes('espana')));
 });
+test('kalenderfil', () => {
+  const m = C.parseMatch(fake().match('77', T0, 'MFF', 'AIK'), 'swe.1'); const s = C.makeCalendar([{ m, where: 'TV4 Play; gratis' }], 60, T0);
+  assert.match(s, /DTSTART:20261225T163000Z\r\n/); assert.match(s, /TRIGGER:-PT60M/); assert.match(s, /TV4 Play\\; gratis/); assert.ok(!/undefined/.test(s));
+});
+test('färdighämtade nyheter filtreras på laget', async () => {
+  const n = x => ({ id: x, title: x, url: 'https://x.se/' + x, text: '', at: Date.now(), src: 'FD', sid: 'fd' });
+  const r = await C.loadNews(async () => { throw new Error(); }, team, { off: ['espn', 'sky', 'ft'], prefetched: { fd: [n('MFF vinner'), n('GAIS vinner')] } });
+  assert.deepEqual(r.items.map(x => x.title), ['MFF vinner']);
+});

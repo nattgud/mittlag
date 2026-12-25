@@ -4,13 +4,12 @@ App för Android och iPhone med matcher, resultat, tabeller, statistik, startelv
 
 ## Installera
 
-**Enklast:** skanna `QR-kod.png` från [senaste versionen](../../releases/latest), eller be någon som har appen visa koden under lagnamnet > **Dela appen med QR-kod**. Koden slutar inte gälla när en ny version släpps.
+Skanna `QR-kod.png` från [senaste versionen](../../releases/latest). Sidan känner av telefonen.
 
-**Android:** ladda ner `MittLag.apk` från [senaste versionen](../../releases/latest), öppna filen och tillåt installation från webbläsaren. Nya versioner installeras ovanpå den gamla och inställningarna behålls.
+- **iPhone:** tryck på **Dela** och sedan **Lägg till på hemskärmen**.
+- **Android:** tryck på **Installera appen**, öppna filen och tillåt installation om telefonen frågar.
 
-**iPhone:** Apple kräver att appen signeras.
-- Gratis: installera via AltStore (källans adress står på releasesidan) eller med `MittLag.ipa` i Sideloadly och ditt Apple-ID. Signeringen måste förnyas var sjunde dag.
-- Apple Developer Program: öppna `ios/App/App.xcodeproj` i Xcode och släpp via TestFlight eller App Store.
+Webbversionen på iPhone startar offline och visar det som hämtades senast. Den kan inte skicka notiser när den är stängd, men kan lägga in matcherna i kalendern med påminnelser.
 
 ## Släpp en ny version
 
@@ -22,7 +21,11 @@ Lägg in två hemligheter under **Settings > Secrets and variables > Actions**: 
 
 `src/rights.json` anger vilka lagliga tjänster som visar varje tävling i Sverige. Ändra filen i repot och sätt ett nytt datum i `checked`, så hämtar apparna den inom ett dygn utan ny version (kräver publikt repo).
 
-## Notiser
+## Webbversionen
+
+`web.yml` bygger webbversionen och hämtar nyhetsrubriker var 30:e minut till grenen `gh-pages`, som visas med GitHub Pages. GitHub kan pausa schemat om repot är orört i 60 dagar. Starta det då igen under **Actions**.
+
+## Notiser på Android
 
 Avsparkspåminnelser schemaläggs på telefonen. Övriga notiser kommer när telefonen låter appen kontrollera i bakgrunden: tidigast var 15:e minut på Android, och när iOS själv väljer på iPhone. Vissa Android-telefoner kräver att batterioptimeringen stängs av för appen.
 

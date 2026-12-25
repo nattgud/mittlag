@@ -342,7 +342,8 @@ export async function loadNews(get, team, cfg) {
   const all = await Promise.all(src.map(async s => {
     try {
       if (s.id === 'espn') return parseEspnNews(await j(get, BASE + team.slug + '/news?limit=20&team=' + team.id));
-      const n = parseFeed(await get(s.url), s);
+      const pre = cfg.prefetched && s.id in cfg.prefetched;
+      const n = pre ? cfg.prefetched[s.id] : parseFeed(await get(s.url), s);
       return s.all ? n : n.filter(x => mentions(team.nat ? x.title : x.title + ' ' + x.text, words) && (!team.women || /dam|women|wsl|kvinn/i.test(x.title + ' ' + x.text)));
     } catch (e) { failed.push(s.name); return []; }
   }));
@@ -355,6 +356,19 @@ export function mergeNews(old, fresh) {
   const by = {};
   old.concat(fresh).forEach(n => { by[n.id] = n; });
   return Object.keys(by).map(k => by[k]).sort((a, b) => b.at - a.at).slice(0, 150);
+}
+
+export function makeCalendar(list, lead, now) {
+  const t = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '');
+  const e = s => String(s || '').replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mitt Lag//SV', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  list.forEach(({ m, where }) => {
+    const name = m.home.name + ' – ' + m.away.name;
+    out.push('BEGIN:VEVENT', 'UID:' + m.id + '@mittlag', 'DTSTAMP:' + t(now), 'DTSTART:' + t(m.at), 'DTEND:' + t(m.at + 2 * 3600e3), 'SUMMARY:' + e(name), 'LOCATION:' + e(m.venue), 'DESCRIPTION:' + e([m.league, where].filter(Boolean).join(' · ')));
+    if (lead) out.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(name), 'TRIGGER:-PT' + lead + 'M', 'END:VALARM');
+    out.push('END:VEVENT');
+  });
+  return out.concat('END:VCALENDAR', '').join('\r\n');
 }
 
 /* ---------- Matchlogik ---------- */
