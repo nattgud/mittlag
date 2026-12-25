@@ -1,5 +1,9 @@
 // Barnfilter för rubriker. Används både när rubrikerna hämtas (feeds.mjs) och en gång till i appen.
-// Hellre för strängt än för släppt: en rubrik visas bara om den handlar om fotboll OCH inte innehåller något stoppord.
+// En rubrik visas bara om ALLT stämmer:
+//   1. varje ord finns på listan över godkända ord eller är ett bekräftat namn,
+//   2. den innehåller inget stoppord, och inte heller artikelns ingress,
+//   3. den handlar om fotboll.
+import { SHORT, VOCAB } from './vocab.js';
 
 // å, ä, ö och accenter blir a och o, så att listorna kan skrivas utan dem.
 const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'a').replace(/ß/g, 'ss');
@@ -18,13 +22,15 @@ const ANYWHERE = [
   'betting', 'bettin', 'gambl', 'casino', 'kasino', 'oddset', 'spelbolag', 'speltips', 'stryktips', 'jackpot', 'bookmak', 'lotter', 'poker', 'sportsbook', 'accumulator', 'spelmissbruk', 'best bets',
   // hat, krig och läktarvåld
   'rasis', 'racis', 'homofob', 'homophob', 'transfob', 'transphob', 'nazis', 'fascis', 'hitler', 'antisemit', 'islamofob', 'islamophob', 'xenophob', 'diskrimin', 'discriminat', 'hatbrott', 'hatred', 'extremis', 'apljud', 'monkey', 'invasion', 'massak', 'massacre', 'genocid', 'folkmord', 'hamas', 'riot', 'upplopp', 'hooligan', 'huligan', 'ultras', 'pyrotek', 'bengaler', 'protest',
+  // övrigt som läckte i test
+  'skottloss', 'gunfire', 'missil', 'drone', 'dronar', 'teargas', 'targas', 'benpipa', 'benbrott', 'horror', 'ruskig', 'blodig', 'seizure', 'drown', 'drunkn', 'stortad', 'krasch', 'livlos', 'passes away', 'passed away', 'goes down', 'hospital', 'sjukhus', 'alleg', 'investigat', 'misconduct', 'utnyttj', 'utsatt', 'anmal', 'misstank', 'anklag', 'suspected', 'accus', 'banned sub', 'cartel', 'kartell', 'gangster', 'gangkrim', 'violen', 'headbutt', 'beaten up', 'nightclub', 'nattklubb', 'krogk', 'krogb', 'party', 'festade', 'pilsner', 'booze', 'bikini', 'underklad', 'lingerie', 'dating', 'dejt', 'flickvan', 'girlfriend', 'rokte pa', 'matchfix', 'match-fix', 'predict', 'odds', 'bonus', 'krypto', 'crypto', 'bitcoin', 'gossip', 'papers:', 'quiz', 'rant', 'moron', 'loser', 'sexig', 'skitm', 'inbrott', 'gravid', 'pregnan', 'fjoll', 'mongo ', 'retard', 'stunts', 'zigen', 'hakkors', 'swastik', 'koma ', 'tortyr', 'torter', 'tortur', 'svalt', 'krakt', 'vomit', 'corpse', 'begravt', 'massage', 'kukig', 'fvck', 'phuck', 'shit', 'n-ord', 'flares', 'boo ', 'wtf', 'rumour', 'rykt',
   // psykisk ohälsa
   'sjalvm', 'sjalvsk', 'suicid', 'self-harm', 'depress', 'angest', 'anxiety', 'mental health', 'psykisk', 'atstorn', 'eating disorder', 'missbruk', 'addict',
   // svordomar och skandaler
   'javl', 'javla', 'helvete', 'skitsn', 'knull', 'fuck', 'bullshit', 'bitch', 'bastard', 'asshole', 'wanker', 'idiot', 'skandal', 'scandal', 'skilsm', 'divorce', 'rasande', 'furious', 'utskald', 'forned', 'humiliat', 'disgust', 'vidrig', 'viagra',
 ];
 // Stoppas bara som hela ord.
-const WORDS = ['dod', 'doda', 'dog', 'dor', 'dodde', 'dead', 'death', 'deaths', 'die', 'dies', 'died', 'dying', 'kill', 'kills', 'stab', 'gun', 'guns', 'shot', 'krig', 'kriget', 'war', 'wars', 'hot', 'hat', 'hate', 'hated', 'hates', 'court', 'trial', 'charged', 'charges', 'jail', 'guilty', 'skyldig', 'domd', 'domda', 'doms', 'grips', 'greps', 'brott', 'ran', 'ranad', 'rob', 'theft', 'stolen', 'sued', 'sues', 'suing', 'missing', 'forsvunnen',
+const WORDS = ['fan', 'fanken', 'satan', 'sexiest', 'dod', 'doda', 'dog', 'dor', 'dodde', 'dead', 'death', 'deaths', 'die', 'dies', 'died', 'dying', 'kill', 'kills', 'stab', 'gun', 'guns', 'shot', 'krig', 'kriget', 'war', 'wars', 'hot', 'hat', 'hate', 'hated', 'hates', 'court', 'trial', 'charged', 'charges', 'jail', 'guilty', 'skyldig', 'domd', 'domda', 'doms', 'grips', 'greps', 'brott', 'ran', 'ranad', 'rob', 'theft', 'stolen', 'sued', 'sues', 'suing', 'missing', 'forsvunnen',
   'sex', 'sexy', 'rape', 'nude', 'nudes', 'nudist', 'strip', 'stripper', 'drug', 'drugs', 'drog', 'weed', 'ol', 'olen', 'beer', 'beers', 'vin', 'vinet', 'wine', 'gin', 'rom', 'pub', 'booze', 'drink', 'drinks', 'drinking', 'full', 'bakfull', 'rok', 'roker', 'roka', 'smoke', 'snus', 'vape', 'vapes',
   'bet', 'bets', 'odds', 'tippa', 'spelar bort', 'stake', 'trav', 'atg', 'slur', 'slurs', 'kiss', 'nazi', 'gaza', 'isis',
   'skit', 'fitta', 'fittor', 'kuk', 'hora', 'horor', 'bog', 'shit', 'crap', 'ass', 'arse', 'arsehole', 'piss', 'pissed', 'hell', 'damn', 'bloody', 'dick', 'cock', 'pussy', 'slut', 'whore', 'boobs', 'tits', 'penis', 'vagina', 'tarta', 'attacked', 'attackerad', 'attackerades', 'fight', 'fights', 'fighting', 'brawl', 'punch', 'punched', 'slog till', 'spit', 'spat', 'spottade', 'blod', 'sorg', 'sorgen', 'forlust i familjen', 'tears', 'tarar', 'fury', 'rage', 'boycott', 'bojkott', 'politik', 'trump', 'putin'];
@@ -43,13 +49,47 @@ export function blocked(text) {
   const t = plain(text);
   // "k.n.i.v" och "f*ck" ska inte gå att smyga förbi.
   const tight = t.replace(/\b\w(?:[.*_-]\w)+\b/g, m => m.replace(/[.*_-]/g, ''));
-  return ANYWHERE.some(w => t.indexOf(w) >= 0 || tight.indexOf(w) >= 0) || WORD_RE.test(t) || WORD_RE.test(tight) || /\w[*$@#]+\w/.test(t);
+  // "sh1t" och "s3x" läses som bokstäver, "s e x" läses ihop.
+  const leet = tight.replace(/[a-z0-9]*[a-z][a-z0-9]*/g, m => m.replace(/1/g, 'i').replace(/0/g, 'o').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's'));
+  const joined = t.replace(/(?:^|\s)\w(?:\s\w){2,}(?=\s|$)/g, m => ' ' + m.replace(/\s/g, ''));
+  return [t, tight, leet, joined].some(x => ANYWHERE.some(w => x.indexOf(w) >= 0) || WORD_RE.test(x)) || /\w[*$@#]+\w/.test(t);
 }
+
+const strip = w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/['’]s?$/u, '');
+const known = w => { const p = plain(w); return VOCAB.has(p) || /^\d+(?:[-–:.,]\d+)*(?:st|nd|rd|th|e|a|:a|:e)?$/.test(p); };
+const isCap = w => /^\p{Lu}/u.test(w);
+
+// names: bekräftade namn (lag, spelare, länder) från matchkällan, i små bokstäver.
+// Utelämnas names i appen: rubriken har då redan prövats mot namnen när den hämtades.
+export function allKnown(title, names) {
+  const words = title.split(/[\s|/]+/);
+  let plainWords = 0;
+  for (const raw of words) {
+    const w = strip(raw);
+    if (!w) continue;
+    const parts = w.split(/[-–]/).filter(Boolean);
+    if (known(w) || (parts.length > 1 && parts.every(known))) plainWords++;
+    else {
+      // Små bokstäver men inte på listan: stopp.
+      if (!parts.every(p => known(p) || isCap(p))) return false;
+      for (const p of parts) {
+        if (known(p)) continue;
+        const k = plain(p).replace(/['’]s?$/, '');
+        if (p.length > 1 && p === p.toUpperCase() && !SHORT.has(k) && !(names && names.has(k))) return false;
+        if (names && !names.has(k) && !SHORT.has(k)) return false;
+      }
+    }
+  }
+  return plainWords >= 2;
+}
+// Delar upp lag- och spelarnamn i enskilda ord.
+export const nameWords = list => new Set(list.join(' ').split(/[\s/-]+/).map(w => plain(strip(w))).filter(w => w.length > 1));
+
 // context är artikelns ingress. Den visas aldrig, men får rubriken att stoppas om den tar upp något olämpligt.
-export function okHeadline(title, context = '') {
+export function okHeadline(title, context = '', names) {
   if (typeof title !== 'string' || title.length < 12 || title.length > 150) return false;
   // Citat, länkar, taggar och emojier släpps inte igenom.
-  if (/["”“»«<>{}@#\\]|https?:|www\.|\d\+|[\u{1F000}-\u{1FAFF}\u2600-\u27bf]/u.test(title)) return false;
+  if (/["”“»«<>{}@#\\=]|https?:|www\.|\d\+|[\u{1F000}-\u{1FAFF}\u2600-\u27bf]/u.test(title)) return false;
   if (!/^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}|+£€$]+$/u.test(title)) return false;
-  return !blocked(title) && !blocked(context) && TOPIC.test(plain(title));
+  return !blocked(title) && !blocked(context) && TOPIC.test(plain(title)) && allKnown(title, names);
 }

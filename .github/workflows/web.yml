@@ -1,7 +1,7 @@
 name: Webbversion
 on:
   push:
-    branches: [main]
+    branches: [main, diagnos]
     paths-ignore: ['**.md', 'android/**', 'ios/**']
   schedule:
     - cron: '7,37 * * * *'
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: web
+  group: web-${{ github.ref }}
 
 jobs:
   web:
@@ -22,9 +22,16 @@ jobs:
       - run: node --test test/core.test.mjs test/barn.test.mjs test/news.test.mjs
       - run: node build.mjs web
       - run: |
-          echo '[]' > web/news.json
+          git fetch -q origin gh-pages
+          for f in news names; do git show FETCH_HEAD:$f.json > /tmp/$f.json || rm -f /tmp/$f.json; done
+          node feeds.mjs web /tmp/news.json /tmp/names.json
+          node verify.mjs web
+      # Grenen diagnos provkör allt utan att publicera.
+      - if: github.ref != 'refs/heads/main'
+        run: node -e "JSON.parse(require('fs').readFileSync('web/news.json')).forEach(n => console.log('RUBRIK', n.title))"
       # En enda commit på grenen gh-pages, så att repot inte växer.
-      - run: |
+      - if: github.ref == 'refs/heads/main'
+        run: |
           cd web && git init -qb gh-pages && git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Uppdatera webbversionen"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

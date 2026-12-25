@@ -12,7 +12,7 @@ test('inga länkar ut, inga egna flöden och inga bilder i nyheter', () => {
   const row = app.slice(app.indexOf('const headRow'), app.indexOf('function tableRows(')); assert.ok(!/<img|<a |<button|data-a/.test(row));
 });
 test('rubriker filtreras både vid hämtning och i appen', () => {
-  assert.ok(/okHeadline\(n\.title, n\.text\)/.test(readFileSync(new URL('../feeds.mjs', import.meta.url), 'utf8')));
+  assert.ok(/okHeadline\(n\.title, n\.text, names\)/.test(readFileSync(new URL('../feeds.mjs', import.meta.url), 'utf8')));
   assert.ok(/l\.filter\(n => n && okHeadline\(n\.title\)/.test(src('app.js')));
 });
 test('data hämtas bara från godkända adresser', () => {
@@ -23,4 +23,8 @@ test('data hämtas bara från godkända adresser', () => {
 test('spelbolag tas bort ur namn', () => {
   assert.equal(safe('Sky Bet Championship'), 'Championship'); assert.equal(safe('bet365 Stadium'), 'Stadium'); assert.equal(safe('Betsson Liga 1'), 'Liga 1');
   assert.equal(safe('Eleda Stadion'), 'Eleda Stadion'); assert.equal(safe('Elisabet Arena'), 'Elisabet Arena');
+});
+test('spärren körs före publicering', () => {
+  const y = readFileSync(new URL('../.github/workflows/web.yml', import.meta.url), 'utf8');
+  const a = y.indexOf('node feeds.mjs'), v = y.indexOf('node verify.mjs web'), p = y.indexOf('git push'); assert.ok(a > 0 && v > a && p > v);
 });
