@@ -8,72 +8,15 @@ export { leagueName };
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const STANDINGS = 'https://site.api.espn.com/apis/v2/sports/soccer/';
 
-export const BUILTIN_SOURCES = [
-  { id: 'fd', name: 'FotbollDirekt', note: 'Svenska', url: 'https://fotbolldirekt.se/feed/' },
-  { id: 'ft', name: 'Fotbolltransfers', note: 'Svenska, övergångar och rykten', url: 'https://fotbolltransfers.com/rss/nyheter/alla' },
-  { id: 'espn', name: 'ESPN', note: 'Engelska' },
-  { id: 'sky', name: 'Sky Sports', note: 'Engelska', url: 'https://www.skysports.com/rss/11095' },
-  // Landskällorna hämtas bara för lag från det landet.
-  { id: 'fi', name: 'Football Italia', note: 'Engelska, för italienska lag', url: 'https://football-italia.net/feed/', only: 'ita.' },
-  { id: 'fe', name: 'Football España', note: 'Engelska, för spanska lag', url: 'https://www.football-espana.net/feed', only: 'esp.' },
-  { id: 'gff', name: 'Get French Football News', note: 'Engelska, för franska lag', url: 'https://www.getfootballnewsfrance.com/feed/', only: 'fra.' },
-  { id: 'ggf', name: 'Get German Football News', note: 'Engelska, för tyska lag', url: 'https://www.getfootballnewsgermany.com/feed/', only: 'ger.' },
-];
-
 export const DEFAULT_NOTIFY = {
-  on: false, reminder: 60, lineup: true, start: true, goal: true, half: false, red: true, final: true, change: true, news: true,
+  on: false, reminder: 60, lineup: true, start: true, goal: true, half: false, red: true, final: true, change: true,
 };
-
-const NICK = {
-  'ifk göteborg': ['Blåvitt', 'Blåvita'], 'malmö ff': ['MFF'], 'hammarby if': ['Bajen'],
-  'djurgården': ['DIF'], 'manchester united': ['Man United', 'Man Utd'],
-  'manchester city': ['Man City'], 'tottenham hotspur': ['Tottenham', 'Spurs'],
-  'paris saint-germain': ['PSG'], 'bayern munich': ['Bayern München'], 'internazionale': ['Inter'],
-  'ac milan': ['Milan'], 'sweden': ['Sverige', 'Blågult', 'landslaget'],
-};
-const AFFIX = ['fc', 'ff', 'if', 'ifk', 'bk', 'ik', 'aif', 'is', 'sk', 'cf', 'afc', 'ac', 'sc'];
 
 /* ---------- Hjälpare ---------- */
 
-const isWord = c => !!c && (c.toLowerCase() !== c.toUpperCase() || (c >= '0' && c <= '9'));
-
-export function aliases(team) {
-  const base = team.name.replace(/ dam$/, '');
-  const out = [base];
-  if (team.en) out.push(team.en);
-  const parts = base.split(' ');
-  const core = parts.filter(p => AFFIX.indexOf(p.toLowerCase()) < 0).join(' ');
-  if (core.length >= 4 && parts.length > 1) out.push(core);
-  (NICK[(team.en || base).toLowerCase()] || []).forEach(n => out.push(n));
-  return out.filter((v, i) => v && out.indexOf(v) === i);
-}
-
-// Helordsträff, men tillåter genitiv: "Djurgårdens", "AIK:s".
-export function mentions(text, words) {
-  const t = text.toLowerCase();
-  return words.some(w => {
-    const n = w.trim().toLowerCase();
-    if (!n) return false;
-    for (let i = t.indexOf(n); i >= 0; i = t.indexOf(n, i + 1)) {
-      if (isWord(t[i - 1])) continue;
-      let e = i + n.length;
-      if (t[e] === 's') e++;
-      if (!isWord(t[e])) return true;
-    }
-    return false;
-  });
-}
-
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', ndash: '–', mdash: '—',
-  aring: 'å', auml: 'ä', ouml: 'ö', Aring: 'Å', Auml: 'Ä', Ouml: 'Ö', eacute: 'é', rdquo: '”', ldquo: '“', rsquo: '’', lsquo: '‘' };
-export function decode(s) {
-  return s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => {
-    if (e[0] !== '#') return ENT[e] !== undefined ? ENT[e] : m;
-    const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
-  });
-}
-const clean = s => decode(decode(String(s || '')).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+// Barnsäkert: spelbolag syns ibland i namn på ligor och arenor. De tas bort.
+const BETTING = /\b(bet ?365|betano|betclic|betway|betfair|betfred|betsson|betsafe|betplay|betcris|betmgm|unibet|bwin|1xbet|sportsbet|sky ?bet|william hill|ladbrokes|paddy power|svenska spel|atg|leovegas|caliente|codere|stake|casino|superbet|tipico)\b/gi;
+export const safe = s => String(s || '').replace(BETTING, '').replace(/\s+/g, ' ').trim();
 
 export function hash(s) {
   let h = 0;
@@ -132,9 +75,9 @@ export function parseMatch(ev, slug) {
   if (isNat(code)) [home, away].forEach(x => { x.name = svName(x.name); });
   return {
     id: String(ev.id), at: Date.parse(ev.date), timeSet: ev.timeValid !== false && c.timeValid !== false,
-    slug: code, league: leagueName(code, lg.shortName || lg.abbreviation || lg.name),
+    slug: code, league: safe(leagueName(code, lg.shortName || lg.abbreviation || lg.name)),
     state: ty.state || 'pre', status: ty.name || '', clock: st.displayClock || '',
-    venue: (c.venue && c.venue.fullName) || '', home, away,
+    venue: safe(c.venue && c.venue.fullName), home, away,
     events: list(c.details).filter(d => d.scoringPlay || d.redCard || d.yellowCard).map(d => ({
       kind: d.redCard ? 'red' : d.yellowCard ? 'yellow' : 'goal', own: !!d.ownGoal, pen: !!d.penaltyKick, so: !!d.shootout,
       min: (d.clock && d.clock.displayValue) || '', team: d.team ? String(d.team.id) : '',
@@ -151,7 +94,7 @@ export function parseTable(json, slug) {
   const nat = isNat(slug);
   const groups = list(json.children).length ? json.children : [json];
   return groups.map(g => ({
-    name: (g.name || '').replace('Group', 'Grupp'),
+    name: safe(g.name).replace('Group', 'Grupp'),
     rows: list(g.standings && g.standings.entries).map((e, i) => {
       const s = {};
       list(e.stats).forEach(x => { s[x.name] = x.value; });
@@ -215,7 +158,7 @@ export function parseSummary(json, match) {
   const last = w => { const l = bySide(json.lastFiveGames, w); return list(l && l.events).map(e => ({ at: Date.parse(e.gameDate) || 0, r: { W: 'V', D: 'O', L: 'F' }[e.gameResult] || '', score: String(e.score || '').replace('-', '–'), vs: e.opponent ? nm(e.opponent) : '' }))
     .filter(e => e.r).sort((x, y) => x.at - y.at); };
   const gi = json.gameInfo || {}, v = gi.venue || {};
-  return { stats, events, lineups: hasXI ? lineups : null, h2h, last: { home: last('home'), away: last('away') }, crowd: gi.attendance || 0, venue: v.fullName || '', city: (v.address && v.address.city) || '' };
+  return { stats, events, lineups: hasXI ? lineups : null, h2h, last: { home: last('home'), away: last('away') }, crowd: gi.attendance || 0, venue: safe(v.fullName), city: (v.address && v.address.city) || '' };
 }
 
 /* ---------- Beräknad lagstatistik ---------- */
@@ -237,35 +180,6 @@ export function teamStats(matches, id) {
   return o;
 }
 
-function tag(xml, name) {
-  const m = xml.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i'));
-  return m ? m[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1') : '';
-}
-const attr = (s, n) => { const m = s && s.match(new RegExp('\\s' + n + '=["\']([^"\']+)["\']', 'i')); return m ? decode(m[1]) : ''; };
-const https = u => (/^https:\/\//i.test(u) ? u : /^http:\/\//i.test(u) ? 'https://' + u.slice(7) : '');
-
-export function parseFeed(xml, source) {
-  const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) || [];
-  return items.map(x => {
-    const linkTag = (x.match(/<link\s[^>]*>/gi) || []).filter(l => !/rel=["'](?!alternate)/i.test(l))[0];
-    const url = https(clean(tag(x, 'link')) || attr(linkTag, 'href'));
-    const media = (x.match(/<(?:media:thumbnail|media:content|enclosure)\s[^>]*>/gi) || [])
-      .filter(m => !/type=["'](audio|video)/i.test(m))[0];
-    return { id: 'n' + hash(url), title: clean(tag(x, 'title')), url,
-      text: clean(tag(x, 'description') || tag(x, 'summary')).slice(0, 300),
-      at: Date.parse(clean(tag(x, 'pubDate') || tag(x, 'published') || tag(x, 'updated') || tag(x, 'dc:date'))) || 0,
-      img: https(attr(media, 'url')), src: source.name, sid: source.id };
-  }).filter(n => n.title && n.url);
-}
-
-export function parseEspnNews(json) {
-  return list(json.articles).map(a => {
-    const url = https((a.links && a.links.web && a.links.web.href) || '');
-    return { id: 'n' + hash(url), title: clean(a.headline), url, text: clean(a.description).slice(0, 300),
-      at: Date.parse(a.published) || 0, img: https((list(a.images)[0] || {}).url || ''), src: 'ESPN', sid: 'espn' };
-  }).filter(n => n.title && n.url);
-}
-
 /* ---------- Hämtning ---------- */
 // get(url) ska ge svaret som text, eller kasta fel.
 
@@ -282,7 +196,7 @@ export async function loadTeam(get, team) {
   if (!t || !t.id) return team;
   const slug = (t.defaultLeague && t.defaultLeague.slug) || team.slug;
   const x = mkTeam(t, isFriendly(slug) ? team.slug : slug);
-  return Object.assign({}, team, x, { logo: x.logo || team.logo, words: team.words });
+  return Object.assign({}, team, x, { logo: x.logo || team.logo });
 }
 
 export async function searchTeams(get, q) {
@@ -292,7 +206,7 @@ export async function searchTeams(get, q) {
       const id = (/^s:600~t:(\d+)$/.exec(c.uid || '') || [])[1];
       if (!id || !c.defaultLeagueSlug) return null;
       const t = mkTeam({ id, displayName: c.displayName, logo: (c.image && c.image.default) || '' }, c.defaultLeagueSlug);
-      t.sub = leagueName(c.defaultLeagueSlug, c.subtitle);
+      t.sub = safe(leagueName(c.defaultLeagueSlug, c.subtitle));
       return t;
     }).filter(Boolean);
   };
@@ -358,30 +272,6 @@ export async function loadTable(get, slug) {
 }
 export const loadSquad = async (get, team) => parseSquad(await j(get, BASE + team.slug + '/teams/' + team.id + '/roster'));
 
-export async function loadNews(get, team, cfg) {
-  const words = aliases(team).concat(team.words || []);
-  const block = cfg.block || [];
-  const src = BUILTIN_SOURCES.concat(cfg.feeds || []).filter(s => (cfg.off || []).indexOf(s.id) < 0 && (!s.only || team.slug.indexOf(s.only) === 0));
-  const failed = [];
-  const all = await Promise.all(src.map(async s => {
-    try {
-      if (s.id === 'espn') return parseEspnNews(await j(get, BASE + team.slug + '/news?limit=20&team=' + team.id));
-      const pre = cfg.prefetched && s.id in cfg.prefetched;
-      const n = pre ? cfg.prefetched[s.id] : parseFeed(await get(s.url), s);
-      return s.all ? n : n.filter(x => mentions(team.nat ? x.title : x.title + ' ' + x.text, words) && (!team.women || /dam|women|wsl|kvinn/i.test(x.title + ' ' + x.text)));
-    } catch (e) { failed.push(s.name); return []; }
-  }));
-  const minAt = Date.now() - 60 * 864e5;
-  const items = mergeNews([], [].concat.apply([], all)).filter(n => n.at > minAt && !(block.length && mentions(n.title, block)));
-  return { items, failed, none: src.length > 0 && failed.length === src.length };
-}
-
-export function mergeNews(old, fresh) {
-  const by = {};
-  old.concat(fresh).forEach(n => { by[n.id] = n; });
-  return Object.keys(by).map(k => by[k]).sort((a, b) => b.at - a.at).slice(0, 150);
-}
-
 export function makeCalendar(list, lead, now) {
   const t = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '');
   const e = s => String(s || '').replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
@@ -443,7 +333,7 @@ export async function check(get, cfg, state, now) {
   const notes = [];
   for (const team of cfg.teams) {
     const old = (state.teams || {})[team.id] || {};
-    const cur = { matches: {}, seen: old.seen || null, news: old.news || [], list: old.list || [], listAt: old.listAt || 0 };
+    const cur = { matches: {}, list: old.list || [], listAt: old.listAt || 0 };
     // Schemat är stort, så det hämtas högst var tredje timme.
     if (now - cur.listAt > 3 * 3600e3 || !cur.list.length) {
       try {
@@ -473,20 +363,6 @@ export async function check(get, cfg, state, now) {
       cur.matches[m.id] = d.snap;
       d.out.forEach(x => notes.push(x));
     }
-    try {
-      const r = await loadNews(get, team, cfg);
-      if (!r.none) {
-        const seen = cur.seen;
-        const fresh = seen ? r.items.filter(n => seen.indexOf(n.id) < 0 && now - n.at < 2 * 864e5) : [];
-        if (cfg.notify.news && fresh.length) {
-          const many = fresh.length > 3;
-          (many ? [fresh[0]] : fresh).forEach(n => notes.push({ id: hash(n.id), title: team.short,
-            body: n.title + (many ? ' (och ' + (fresh.length - 1) + ' nyheter till)' : '') }));
-        }
-        cur.seen = r.items.map(n => n.id).concat(seen || []).filter((v, i, a) => a.indexOf(v) === i).slice(0, 400);
-        cur.news = mergeNews(cur.news, r.items).slice(0, 40);
-      }
-    } catch (e) { /* nyheter får misslyckas utan att stoppa resultaten */ }
     next.teams[team.id] = cur;
   }
   // Två följda lag i samma match ska inte ge dubbla notiser.

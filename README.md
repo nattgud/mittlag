@@ -1,15 +1,19 @@
 # Mitt Lag
 
-App för Android och iPhone med matcher, resultat, tabeller, statistik, startelvor, trupp och nyheter om dina favoritlag, både klubbar och landslag. Du väljer själv hur mycket som visas. Den har ingen egen server och samlar inte in något. Inställningarna sparas på telefonen.
+App för Android och iPhone med matcher, resultat, tabeller, statistik, startelvor och trupp för dina favoritlag, både klubbar och landslag. Du väljer själv hur mycket som visas. Den har ingen egen server och samlar inte in något. Inställningarna sparas på telefonen.
+
+## Barnsäker
+
+Appen är alltid i barnläge och det finns ingen inställning för att stänga av det. Den har inga nyheter, annonser, chattar, egna flöden eller länkar ut. Webbläsaren stoppar dessutom allt som inte kommer från appen själv, matchkällan eller klubbmärkena. `test/barn.test.mjs` stoppar publiceringen om något av detta ändras.
 
 ## Installera
 
-Skanna `QR-kod.png` från [senaste versionen](../../releases/latest). Sidan känner av telefonen.
+Skanna `QR-kod.png` från [senaste versionen](../../releases/latest) eller öppna webbadressen i koden.
 
 - **iPhone:** tryck på **Dela** och sedan **Lägg till på hemskärmen**.
-- **Android:** tryck på **Installera appen**, öppna filen och tillåt installation om telefonen frågar.
+- **Android:** tryck på **Installera**.
 
-Webbversionen på iPhone startar offline och visar det som hämtades senast. Den kan inte skicka notiser när den är stängd, men kan lägga in matcherna i kalendern med påminnelser.
+Appen startar offline och visar det som hämtades senast. Den kan inte skicka notiser när den är stängd, men kan lägga in matcherna i kalendern med påminnelser. För Android finns också en APK med notiser på releasesidan.
 
 ## Släpp en ny version
 
@@ -23,7 +27,7 @@ Lägg in två hemligheter under **Settings > Secrets and variables > Actions**: 
 
 ## Webbversionen
 
-`web.yml` bygger webbversionen och hämtar nyhetsrubriker var 30:e minut till grenen `gh-pages`, som visas med GitHub Pages. GitHub kan pausa schemat om repot är orört i 60 dagar. Starta det då igen under **Actions**.
+`web.yml` bygger webbversionen till grenen `gh-pages`, som visas med GitHub Pages.
 
 ## Notiser på Android
 
@@ -48,4 +52,4 @@ npm run build
 
 ## Datakällor
 
-Matcher, tabell och trupp kommer från ESPN:s öppna men odokumenterade API, som kan ändras utan förvarning. Nyheter kommer från ESPN, RSS-flöden (FotbollDirekt, Fotbolltransfers, Sky Sports och landsspecifika sidor) och de flöden du själv lägger till. Appen har ingen koppling till källorna eller klubbarna.
+Matcher, tabell och trupp kommer från ESPN:s öppna men odokumenterade API, som kan ändras utan förvarning.  Appen har ingen koppling till källorna eller klubbarna.

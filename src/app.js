@@ -1,6 +1,5 @@
 import { Capacitor, SystemBars } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { BackgroundRunner } from '@capacitor/background-runner';
 import * as C from './core.js';
@@ -15,21 +14,21 @@ const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']
 
 /* ---------- Inställningar och lagring ---------- */
 
-const HOME = { hero: 'Nästa match', tv: 'Var visas matchen?', last: 'Senaste resultat', form: 'Form', pre: 'Inför matchen', next: 'Kommande matcher', news: 'Nyheter', table: 'Tabell', season: 'Säsongen i siffror',
+const HOME = { hero: 'Nästa match', tv: 'Var visas matchen?', last: 'Senaste resultat', form: 'Form', pre: 'Inför matchen', next: 'Kommande matcher', table: 'Tabell', season: 'Säsongen i siffror',
   trend: 'Målskillnad per match', squad: 'Bästa målskyttar', assists: 'Flest assist', cards: 'Flest kort', out: 'Skadade spelare' };
-const TABS = { home: 'Hem', matches: 'Matcher', news: 'Nyheter', table: 'Tabell', squad: 'Laget' };
+const TABS = { home: 'Hem', matches: 'Matcher', table: 'Tabell', squad: 'Laget' };
 const MATCH = { tv: 'Var visas matchen?', events: 'Mål och kort', subs: 'Byten', stats: 'Matchstatistik', lineups: 'Startelvor', h2h: 'Inbördes möten', form: 'Lagens form' };
 const TEAM = { season: 'Säsongen i siffror', split: 'Hemma och borta', trend: 'Målskillnad per match', records: 'Rekord och sviter', comps: 'Per tävling', tops: 'Topplistor', squad: 'Trupp' };
 // Färdiga nivåer. Allt kan sedan ändras var för sig.
 const LEVELS = {
-  lite: { home: ['hero', 'tv', 'last', 'next', 'news'], tabs: ['matches', 'news'], hide: ['m:subs', 'm:stats', 'm:lineups', 'm:h2h', 'm:form', 't:split', 't:trend', 't:records', 't:comps', 't:tops'] },
-  lagom: { home: ['hero', 'tv', 'last', 'form', 'next', 'news', 'table', 'squad'], tabs: ['matches', 'news', 'table', 'squad'], hide: ['m:subs', 'm:form', 't:trend', 't:records', 't:comps'] },
-  allt: { home: Object.keys(HOME), tabs: ['matches', 'news', 'table', 'squad'], hide: [] },
+  lite: { home: ['hero', 'tv', 'last', 'next'], tabs: ['matches'], hide: ['m:subs', 'm:stats', 'm:lineups', 'm:h2h', 'm:form', 't:split', 't:trend', 't:records', 't:comps', 't:tops'] },
+  lagom: { home: ['hero', 'tv', 'last', 'form', 'next', 'table', 'squad'], tabs: ['matches', 'table', 'squad'], hide: ['m:subs', 'm:form', 't:trend', 't:records', 't:comps'] },
+  allt: { home: Object.keys(HOME), tabs: ['matches', 'table', 'squad'], hide: [] },
 };
 const DEFAULTS = {
-  teams: [], current: '', mode: 'auto', accent: 'club', hero: 'club', size: 'm', dense: false, shape: 'round', images: true,
+  teams: [], current: '', mode: 'auto', accent: 'club', hero: 'club', size: 'm', dense: false, shape: 'round',
   home: Object.keys(HOME).map(k => [k, true]), tabs: LEVELS.allt.tabs, hide: [], start: 'home',
-  notify: C.DEFAULT_NOTIFY, off: [], feeds: [], block: [],
+  notify: C.DEFAULT_NOTIFY,
 };
 const same = (a, b) => a.length === b.length && a.every(x => b.indexOf(x) >= 0);
 const level = () => Object.keys(LEVELS).filter(k => same(S.home.filter(h => h[1]).map(h => h[0]), LEVELS[k].home) && same(S.tabs, LEVELS[k].tabs) && same(S.hide, LEVELS[k].hide))[0] || '';
@@ -45,17 +44,21 @@ const store = {
 };
 const withDefaults = s => {
   const o = Object.assign({}, DEFAULTS, s);
+  // Rensar val från äldre versioner som hade nyheter.
+  ['off', 'feeds', 'block', 'images'].forEach(k => delete o[k]);
+  o.tabs = o.tabs.filter(t => TABS[t]); if (!TABS[o.start]) o.start = 'home';
   o.notify = Object.assign({}, C.DEFAULT_NOTIFY, o.notify);
   o.home = o.home.filter(h => HOME[h[0]]).concat(DEFAULTS.home.filter(h => !o.home.some(x => x[0] === h[0])));
   return o;
 };
 let S = withDefaults(store.get('settings'));
-let D = store.get('data') || {};           // Hämtad info per lag-id
-const ui = { tab: S.start, sheet: null, busy: false, matchTab: '', live: {}, q: '', group: 'Norden', league: 'swe.1', teams: {}, hits: null, extra: {}, comp: '', part: 'stats', mpart: '', set: 'info', seenBefore: null };
+let D = store.get('data') || {};
+Object.keys(D).forEach(k => { delete D[k].news; delete D[k].newsAt; delete D[k].newsFail; });           // Hämtad info per lag-id
+const ui = { tab: S.start, sheet: null, busy: false, matchTab: '', live: {}, q: '', group: 'Norden', league: 'swe.1', teams: {}, hits: null, extra: {}, comp: '', part: 'stats', mpart: '', set: 'info' };
 
 const team = () => S.teams.filter(t => t.id === S.current)[0] || S.teams[0];
 const data = () => D[(team() || {}).id] || {};
-const cfg = () => ({ teams: S.teams, notify: S.notify, off: S.off, feeds: S.feeds, block: S.block });
+const cfg = () => ({ teams: S.teams, notify: S.notify });
 
 async function get(url) {
   try { return await getOnce(url); } catch (e) { await new Promise(r => setTimeout(r, 900)); return getOnce(url); }
@@ -90,7 +93,7 @@ function syncRunner() {
       const near = d.matches.filter(m => Math.abs(m.at - Date.now()) < 45 * 864e5).slice(0, 40).map(m => ui.live[m.id] || m);
       const matches = {};
       near.forEach(m => { matches[m.id] = C.diffMatch(null, m, S.notify, Date.now()).snap; if (ui.extra[m.id] && ui.extra[m.id].lineups) matches[m.id].lu = 1; });
-      st.teams[t.id] = { matches, seen: d.newsAt ? d.news.map(n => n.id) : null, news: [], list: near.map(m => Object.assign({}, m, { events: undefined })), listAt: d.at || 0 };
+      st.teams[t.id] = { matches, list: near.map(m => Object.assign({}, m, { events: undefined })), listAt: d.at || 0 };
     });
     try {
       await BackgroundRunner.dispatchEvent({ label: RUNNER, event: 'save', details: { cfg: JSON.stringify(cfg()), settings: JSON.stringify(S), state: JSON.stringify(st) } });
@@ -103,11 +106,6 @@ async function pullRunner() {
     const r = await BackgroundRunner.dispatchEvent({ label: RUNNER, event: 'pull', details: {} });
     const old = r && r.settings && JSON.parse(r.settings);
     if (!S.teams.length && old && old.teams && old.teams.length) { S = withDefaults(old); store.set('settings', S); theme(); }
-    const st = r && r.state && JSON.parse(r.state);
-    if (st && st.teams) S.teams.forEach(t => {
-      const b = st.teams[t.id];
-      if (b && b.news && b.news.length) { const d = D[t.id] = D[t.id] || {}; d.news = C.mergeNews(d.news || [], b.news); }
-    });
   } catch (e) { console.warn('Bakgrund:', e); }
 }
 
@@ -161,35 +159,25 @@ async function refresh(manual) {
       const nx = d.matches.filter(m => m.state !== 'post' && !C.isOff(m) && m.at > now - C.LIVE_WINDOW)[0];
       if (nx) try { d.pre = { id: nx.id, x: await C.loadSummary(get, nx) }; ui.extra[nx.id] = d.pre.x; } catch (e) { /* visas utan förhandsinfo */ }
     }),
-    part('nyheter', async () => {
-      // Webbläsare får inte läsa RSS från andra sidor, så webbversionen har en färdig fil bredvid sig.
-      let pre = null;
-      if (WEB) try { pre = JSON.parse(await get('news.json')); } catch (e) { pre = {}; }
-      const r = await C.loadNews(get, t, pre ? Object.assign({}, S, { prefetched: pre }) : S);
-      if (r.none) throw new Error();
-      const block = S.block, offs = S.off;
-      d.news = C.mergeNews((d.news || []).filter(n => offs.indexOf(n.sid) < 0 && !(block.length && C.mentions(n.title, block))), r.items);
-      d.newsAt = Date.now(); d.newsFail = r.failed;
-    }),
     part('tabell', async () => { d.tables = Object.assign({}, d.tables, { [t.slug]: await C.loadTable(get, t.slug) }); }),
     part('trupp', async () => { d.squad = await C.loadSquad(get, t); }),
   ]);
   // Tabeller för lagets övriga tävlingar. Cuper utan tabell hoppas över.
-  if (errs.length < 4) {
+  if (errs.length < 3) {
     const near = {};
     (d.matches || []).forEach(m => { if (Math.abs(m.at - Date.now()) < 200 * 864e5 && !isFriendly(m.slug)) near[m.slug] = 1; });
     await Promise.all(Object.keys(near).filter(k => k !== t.slug).slice(0, 5).map(async k => { try { d.tables = Object.assign({}, d.tables, { [k]: await C.loadTable(get, k) }); } catch (e) { /* ingen tabell */ } }));
     Object.keys(d.tables || {}).forEach(k => { if (!d.tables[k].length) delete d.tables[k]; });
     if (Object.keys(d.tables || {}).length) { const n = errs.indexOf('tabell'); if (n >= 0) errs.splice(n, 1); }
   }
-  if (errs.length < 4) d.at = Date.now();
+  if (errs.length < 3) d.at = Date.now();
   d.errs = errs;
   if (S.teams.some(x => x.id === t.id)) { D[t.id] = d; store.set('data', D); }
   if (id !== run) return;
   ui.busy = false;
   await live(false);
   draw();
-  if (manual) toast(errs.length === 4 ? 'Ingen anslutning. Visar sparad info.' : errs.length ? 'Kunde inte hämta: ' + errs.join(', ') : 'Uppdaterat');
+  if (manual) toast(errs.length === 3 ? 'Ingen anslutning. Visar sparad info.' : errs.length ? 'Kunde inte hämta: ' + errs.join(', ') : 'Uppdaterat');
   syncRunner(); reminders();
 }
 
@@ -236,17 +224,17 @@ async function checkUpdate() {
   try {
     const r = JSON.parse(await get('https://api.github.com/repos/' + REPO + '/releases/latest'));
     store.set('updAt', Date.now());
-    store.set('upd', { v: parseInt(String(r.tag_name).replace(/\D/g, ''), 10) || 0, url: 'https://github.com/' + REPO + '/releases/latest' + (Capacitor.getPlatform() === 'android' ? '/download/MittLag.apk' : '') });
+    store.set('upd', { v: parseInt(String(r.tag_name).replace(/\D/g, ''), 10) || 0 });
     draw();
   } catch (e) { /* privat repo eller offline */ }
 }
-const update = () => { const u = store.get('upd'); return REPO && u && u.v > VERSION ? `<div class="card"><div class="set"><span class="grow"><b>Ny version finns</b><br><span class="small mute">Dina inställningar behålls.</span></span><button class="btn" data-a="open" data-v="${esc(u.url)}">Hämta</button></div></div>` : ''; };
+const update = () => { const u = store.get('upd'); return REPO && u && u.v > VERSION ? `<div class="card"><div class="set"><span class="grow"><b>Ny version finns</b><br><span class="small mute">Skanna QR-koden igen för att uppdatera.</span></span><button class="btn" data-a="share">Visa kod</button></div></div>` : ''; };
 
 /* ---------- Byggstenar ---------- */
 
 const P = {
   home: '<path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/>', matches: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-  news: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/>', table: '<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>',
+  table: '<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>',
   squad: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2.2.8 3.5 2.7 3.5 5.5"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', sync: '<path d="M20 12a8 8 0 1 1-2.4-5.700M20 3.500V8h-4.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>', down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m6 15 6-6 6 6"/>', go: '<path d="m9 6 6 6-6 6"/>', back: '<path d="m15 6-6 6 6 6"/>',
@@ -269,11 +257,11 @@ function ago(at) {
 }
 const clock = m => (/HALFTIME/.test(m.status) ? 'Halvtid' : m.clock || 'Pågår');
 
-const tvShort = m => { const w = whereToWatch(m); return w.free ? ' · ' + w.on.map(x => x.name).join(' eller ') + (w.free === 'all' ? ' (gratis)' : '') : ''; };
+const tvShort = m => { const w = whereToWatch(m); return w.free ? ' · ' + w.on.join(' eller ') + (w.free === 'all' ? ' (gratis)' : '') : ''; };
 function tvCard(m) {
   const w = whereToWatch(m);
   return card('Var visas matchen?', `<div class="tvl"><span class="tag ${w.free === 'all' ? 'ok' : ''}">${w.label}</span>${w.note ? `<p>${esc(w.note)}</p>` : ''}</div>
-    ${w.on.map(x => `<button class="set" data-a="open" data-v="${esc(x.url)}"><span class="grow">${esc(x.name)}</span><span class="more">Öppna</span></button>`).join('')}
+    ${w.on.map(x => `<div class="set"><b>${esc(x)}</b></div>`).join('')}
     <p class="note small">Gäller ${esc(w.country)}. Kontrollerat ${esc(w.checked)}, kan ändras.</p>`);
 }
 function hero(m) {
@@ -324,8 +312,6 @@ function h2hSum(l) {
   return `${o.V} ${o.V === 1 ? 'vinst' : 'vinster'}, ${o.O} oavgjorda, ${o.F} ${o.F === 1 ? 'förlust' : 'förluster'}`;
 }
 
-const newsRow = n => `<button class="row news ${ui.seenBefore && !ui.seenBefore[n.id] ? 'new' : ''}" data-a="open" data-v="${esc(n.url)}"><span class="grow"><h3>${esc(n.title)}</h3><p>${esc(n.src)} · ${ago(n.at)}</p></span>
-  ${S.images && n.img ? `<img class="thumb" src="${esc(n.img)}" alt="" loading="lazy">` : ''}</button>`;
 function tableRows(g, short) {
   const me = team().id;
   let rows = g.rows;
@@ -352,7 +338,6 @@ const V = {
       form: () => (last.length ? card('Form', `<div class="form">${last.slice(0, 5).reverse().map(m => { const o = m[mine(m) === 'home' ? 'away' : 'home']; const r = result(m);
         return `<button data-a="match" data-v="${m.id}" aria-label="${RES[r]} mot ${esc(o.name)}"><span class="pill ${r}">${r}</span>${logo(o, 24)}<span class="num">${m.home.score}–${m.away.score}</span></button>`; }).join('')}</div>`) : ''),
       next: () => { const l = next.filter(m => m !== main).slice(0, 3); return l.length ? card('Kommande', l.map(matchRow).join(''), 'matches') : ''; },
-      news: () => ((d.news || []).length ? card('Nyheter', d.news.slice(0, 4).map(newsRow).join(''), 'news') : ''),
       table: () => { const g = myGroup(); return g ? card(g.old ? 'Tabell ' + g.old : 'Tabell', tableRows(g, true), 'table') : ''; },
       squad: () => { const l = top(T.goals, 'mål'); return l && card('Bästa målskyttar', l, 'squad'); },
       assists: () => { const l = top(T.assists, 'assist'); return l && card('Flest assist', l, 'squad'); },
@@ -381,12 +366,6 @@ const V = {
     l.forEach(m => { const x = new Date(m.at).toLocaleDateString('sv-SE', { month: 'long', year: 'numeric' });
       if (x !== mon) { out += (open ? '</section>' : '') + `<section class="card"><h2 class="month">${cap(x)}</h2>`; mon = x; open = true; } out += matchRow(m); });
     return seg('mtab', [['next', 'Kommande'], ['last', 'Resultat']], k) + (cs.length > 1 ? chips('comp', [['', 'Alla']].concat(cs), c) : '') + (l.length ? out + '</section>' : `<div class="card">${k === 'next' ? empty('Inga matcher inlagda', 'De visas här när spelschemat är klart.') : empty('Inga resultat ännu', 'De visas här efter första matchen.')}</div>`);
-  },
-  news() {
-    const d = data(), l = d.news || [];
-    if (!l.length && !d.newsAt) return nothing();
-    const fail = (d.newsFail || []).length ? `<p class="stale">Kunde inte hämta från ${esc(d.newsFail.join(', '))}.</p>` : '';
-    return fail + `<div class="card">${l.length ? l.map(newsRow).join('') : empty('Inga nyheter om ' + esc(team().name) + ' just nu', 'Lägg till fler källor eller sökord under Anpassa.')}</div>` + (l.length ? '' : '<button class="btn plain" data-a="newsset">Anpassa nyheter</button>');
   },
   table() {
     const t = tables(), cs = [[team().slug, C.leagueName(team().slug, 'Liga')]].concat(comps()).filter((x, i, a) => t[x[0]] && a.findIndex(y => y[0] === x[0]) === i);
@@ -437,8 +416,8 @@ const seg = (a, opts, cur) => `<div class="seg">${opts.map(o => `<button data-a=
 function draw() {
   if (WEB && ui.install) { $('#app').innerHTML = installPage(); return; }
   const t = team();
-  if (!t) { $('#app').innerHTML = `<main><div class="welcome"><h1>Vilket lag håller du på?</h1><p>Välj lag, så samlas matcher, resultat och nyheter här.</p></div>${picker()}</main>`; loadPicker(); return; }
-  const tabs = ['home'].concat(['matches', 'news', 'table', 'squad'].filter(x => S.tabs.indexOf(x) >= 0));
+  if (!t) { $('#app').innerHTML = `<main><div class="welcome"><h1>Vilket lag håller du på?</h1><p>Välj lag, så samlas matcher, resultat och statistik här.</p></div>${picker()}</main>`; loadPicker(); return; }
+  const tabs = ['home'].concat(['matches', 'table', 'squad'].filter(x => S.tabs.indexOf(x) >= 0));
   if (tabs.indexOf(ui.tab) < 0) ui.tab = 'home';
   const d = data(), old = d.at && Date.now() - d.at > 3600e3 && !ui.busy;
   $('#app').innerHTML = `<main><header class="top"><button class="club" data-a="teams" aria-label="Byt lag, nu ${esc(t.name)}">${logo(t, 34)}<b class="cut">${esc(t.name)}</b>${ic('down', 18)}</button>
@@ -492,12 +471,10 @@ function search() {
 
 const sw = (label, key, on, sub = '', dis = false) => `<button class="set ${dis ? 'off' : ''}" role="switch" aria-checked="${!!on}" data-a="sw" data-v="${key}" ${dis ? 'disabled' : ''}><span class="grow">${label}${sub ? `<br><span class="small mute">${sub}</span>` : ''}</span><span class="sw"></span></button>`;
 const pick = (label, key, opts, cur) => `<div class="set col"><span>${label}</span>${seg('set:' + key, opts, cur)}</div>`;
-const wordBox = (id, label, ph, words) => `<div class="set col"><span>${label}</span>${words.length ? `<div class="words">${words.map(w => `<button data-a="unword" data-k="${id}" data-v="${esc(w)}" aria-label="Ta bort ${esc(w)}">${esc(w)} ×</button>`).join('')}</div>` : ''}<form class="addrow" data-f="${id}"><input type="text" placeholder="${ph}" aria-label="${ph}" autocomplete="off"><button class="btn plain">Lägg till</button></form></div>`;
-
 const SHEETS = {
   teams: () => ['Mina lag', `<div class="card">${S.teams.map(t => `<button class="row" data-a="use" data-v="${t.id}">${logo(t, 32)}<span class="grow cut">${esc(t.name)}</span>${t.id === team().id ? '<span class="small mute">Visas nu</span>' : ''}</button>`).join('')}</div><button class="btn" data-a="add">Lägg till lag</button>${QR ? '<button class="btn plain" data-a="share">Dela appen med QR-kod</button>' : ''}<button class="btn plain" data-a="drop">Sluta följa ${esc(team().name)}</button>`],
   share: () => ['Dela appen', `<div class="card share"><div class="qr" role="img" aria-label="QR-kod till appens installationssida">${QR}</div><p>Skanna med mobilkameran för att installera. Fungerar på iPhone och Android.</p><p class="small mute">${esc(SITE.replace('https://', ''))}</p></div>`],
-  level: () => ['Hur mycket info vill du ha?', `<p class="mute">Du kan ändra allt senare under Anpassa.</p>${[['lite', 'Lite', 'Matcher, resultat och nyheter'], ['lagom', 'Lagom', 'Även form, tabell, trupp och matchstatistik'], ['allt', 'Allt', 'All statistik, startelvor, inbördes möten, sviter och topplistor']].map(x => `<button class="card pickl" data-a="level" data-v="${x[0]}"><b>${x[1]}</b><span class="mute">${x[2]}</span></button>`).join('')}`],
+  level: () => ['Hur mycket info vill du ha?', `<p class="mute">Du kan ändra allt senare under Anpassa.</p>${[['lite', 'Lite', 'Matcher och resultat'], ['lagom', 'Lagom', 'Även form, tabell, trupp och matchstatistik'], ['allt', 'Allt', 'All statistik, startelvor, inbördes möten, sviter och topplistor']].map(x => `<button class="card pickl" data-a="level" data-v="${x[0]}"><b>${x[1]}</b><span class="mute">${x[2]}</span></button>`).join('')}`],
   player(id) {
     const p = (data().squad || []).filter(x => x.id === id)[0];
     if (!p) return ['Spelare', ''];
@@ -517,7 +494,7 @@ const SHEETS = {
         <button class="icon ${i ? '' : 'off'}" data-a="move" data-v="${i}" data-k="-1" ${i ? '' : 'disabled'} aria-label="Flytta upp ${HOME[h[0]]}">${ic('up', 20)}</button><button class="icon ${i < S.home.length - 1 ? '' : 'off'}" data-a="move" data-v="${i}" data-k="1" ${i < S.home.length - 1 ? '' : 'disabled'} aria-label="Flytta ner ${HOME[h[0]]}">${ic('down', 20)}</button></div>`).join('')}</section>
     <section class="card"><div class="head"><h2>Matchsidan</h2></div>${Object.keys(MATCH).map(k => sw(MATCH[k], 'm:' + k, show('m:' + k))).join('')}</section>
     <section class="card"><div class="head"><h2>Lagsidan</h2></div>${Object.keys(TEAM).map(k => sw(TEAM[k], 't:' + k, show('t:' + k))).join('')}</section>
-    <section class="card"><div class="head"><h2>Flikar</h2></div>${['matches', 'news', 'table', 'squad'].map(x => sw(TABS[x], 'tab:' + x, S.tabs.indexOf(x) >= 0)).join('')}
+    <section class="card"><div class="head"><h2>Flikar</h2></div>${['matches', 'table', 'squad'].map(x => sw(TABS[x], 'tab:' + x, S.tabs.indexOf(x) >= 0)).join('')}
       <div class="set col"><label for="start">Öppna appen på</label><select id="start">${['home'].concat(S.tabs).map(x => `<option value="${x}" ${x === S.start ? 'selected' : ''}>${TABS[x]}</option>`).join('')}</select></div></section>`,
       look: () => `<section class="card"><div class="head"><h2>Utseende</h2></div>
       ${pick('Tema', 'mode', [['auto', 'Auto'], ['light', 'Ljust'], ['dark', 'Mörkt'], ['black', 'Svart']], S.mode)}
@@ -527,20 +504,13 @@ const SHEETS = {
       ${pick('Matchtavla', 'hero', [['club', 'Färg'], ['dark', 'Mörk'], ['card', 'Neutral']], S.hero)}
       ${pick('Textstorlek', 'size', [['s', 'Liten'], ['m', 'Normal'], ['l', 'Stor']], S.size)}
       ${pick('Form', 'shape', [['round', 'Rundad'], ['sharp', 'Kantig']], S.shape)}
-      ${sw('Kompakt layout', 'dense', S.dense)}${sw('Bilder i nyheter', 'images', S.images)}</section><section class="card"><div class="set"><span class="grow">Återställ utseende och info</span><button class="btn warn" data-a="reset">Återställ</button></div>${VERSION ? `<div class="set"><span class="grow mute">Version</span>${VERSION}</div>` : ''}</section>`,
+      ${sw('Kompakt layout', 'dense', S.dense)}</section><section class="card"><div class="set"><span class="grow">Återställ utseende och info</span><button class="btn warn" data-a="reset">Återställ</button></div>${VERSION ? `<div class="set"><span class="grow mute">Version</span>${VERSION}</div>` : ''}</section>`,
       notis: () => WEB ? calendarSettings() : `<section class="card"><div class="head"><h2>Notiser</h2></div>${sw('Notiser', 'n:on', n.on, 'För alla lag du följer')}
       <div class="set col ${n.on ? '' : 'off'}"><label for="rem">Påminn före avspark</label><select id="rem" ${n.on ? '' : 'disabled'}>${[[0, 'Aldrig'], [15, '15 minuter'], [30, '30 minuter'], [60, '1 timme'], [180, '3 timmar'], [1440, '1 dag']].map(o => `<option value="${o[0]}" ${o[0] === n.reminder ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
-      ${[['lineup', 'Startelvan klar'], ['start', 'Avspark'], ['goal', 'Mål'], ['half', 'Halvtid'], ['red', 'Röda kort'], ['final', 'Slutresultat'], ['change', 'Ändrade matchtider'], ['news', 'Nyheter']].map(x => sw(x[1], 'n:' + x[0], n[x[0]], '', !n.on)).join('')}
+      ${[['lineup', 'Startelvan klar'], ['start', 'Avspark'], ['goal', 'Mål'], ['half', 'Halvtid'], ['red', 'Röda kort'], ['final', 'Slutresultat'], ['change', 'Ändrade matchtider']].map(x => sw(x[1], 'n:' + x[0], n[x[0]], '', !n.on)).join('')}
       <p class="note">Påminnelser kommer i tid. Övriga notiser kan dröja 15 minuter eller mer, eftersom telefonen bestämmer när appen får kontrollera i bakgrunden.</p></section>`,
-      news: () => `<section class="card"><div class="head"><h2>Nyheter</h2></div>
-      ${C.BUILTIN_SOURCES.filter(s => !s.only || S.teams.some(t => t.slug.indexOf(s.only) === 0)).map(s => sw(s.name, 'src:' + s.id, S.off.indexOf(s.id) < 0, s.note)).join('')}
-      ${S.feeds.map(f => `<div class="set"><span class="grow cut">${esc(f.name)}<br><span class="small mute">${f.all ? 'Visar alla nyheter' : 'Visar bara nyheter om laget'}</span></span><button class="btn warn" data-a="unfeed" data-v="${f.id}">Ta bort</button></div>`).join('')}
-      <div class="set col"><span>Lägg till RSS-flöde</span><form data-f="feed" class="addrow"><input type="url" placeholder="https://…" aria-label="Adress till RSS-flöde" autocomplete="off"><button class="btn plain">Lägg till</button></form>
-        <label class="small" style="display:flex;gap:8px;align-items:center;min-height:32px"><input type="checkbox" id="feedall" style="width:20px;height:20px">Visa allt, till exempel från klubbens egen sida</label></div>
-      ${wordBox('words', 'Extra sökord för ' + esc(team().name), 'Smeknamn eller spelare', team().words || [])}
-      ${wordBox('block', 'Dölj nyheter som innehåller', 'Ord', S.block)}</section>`,
     };
-    return ['Anpassa', seg('setpart', [['info', 'Info'], ['look', 'Utseende'], ['notis', 'Notiser'], ['news', 'Nyheter']], ui.set) + parts[ui.set]()];
+    return ['Anpassa', seg('setpart', [['info', 'Info'], ['look', 'Utseende'], ['notis', 'Notiser']], ui.set) + parts[ui.set]()];
   },
   match(id) {
     const m = ui.live[id] || all().filter(x => x.id === id)[0];
@@ -601,22 +571,25 @@ function startWeb() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline:', e));
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); ui.prompt = e; if (ui.install) draw(); });
+  addEventListener('appinstalled', () => { ui.prompt = null; ui.done = true; if (ui.install) draw(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && team() && !ui.busy && !ui.install && Date.now() - (data().at || 0) > 120e3) refresh(); });
 }
 const SHARE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5l4-4 4 4M7 10H5v11h14V10h-2"/></svg>';
+const DOTS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
 const PLUS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
 function installPage() {
+  if (ui.done) return `<main class="inst"><img src="ikon-192.png" width="84" height="84" alt=""><h1>Klart!</h1><p class="mute">Öppna Mitt Lag från hemskärmen.</p></main>`;
   const step = (n, icon, h, p) => `<li class="step"><span class="stepn">${n}</span><span class="grow"><b>${h}</b>${p ? `<br><span class="small mute">${p}</span>` : ''}</span>${icon}</li>`;
-  const apk = 'https://github.com/' + REPO + '/releases/latest/download/MittLag.apk';
   const body = IOS ? `<ol class="card steps">${step(1, SHARE, 'Tryck på Dela', 'Syns inte knappen? Tryck på ••• först.')}${step(2, PLUS, 'Välj Lägg till på hemskärmen', 'Skrolla ner i listan om den inte syns.')}${step(3, '', 'Tryck på Lägg till', 'Öppna sedan Mitt Lag från hemskärmen.')}</ol>`
-    : ANDROID ? `<a class="btn big1" href="${esc(apk)}">Installera appen</a><p class="small mute">Öppna filen när den är hämtad. Tillåt installation om telefonen frågar.</p>${ui.prompt ? '<button class="btn plain" data-a="pwa">Snabbinstallera utan notiser</button>' : ''}`
+    : ui.prompt ? `<button class="btn big1" data-a="pwa">Installera</button><p class="small mute">Lägger Mitt Lag på hemskärmen.</p>`
+    : ANDROID ? `<ol class="card steps">${step(1, DOTS, 'Öppna menyn', 'Knappen med tre prickar eller streck i webbläsaren.')}${step(2, PLUS, 'Välj Installera app', 'Kan också heta Lägg till på startskärmen.')}${step(3, '', 'Tryck på Installera', 'Öppna sedan Mitt Lag från hemskärmen.')}</ol>`
     : `<div class="card share"><div class="qr" role="img" aria-label="QR-kod">${QR}</div><p>Skanna med mobilen för att installera.</p></div>`;
   return `<main class="inst"><img src="ikon-192.png" width="84" height="84" alt=""><h1>Mitt Lag</h1><p class="mute">Allt om ditt favoritlag. Gratis och utan konto.</p>${body}<button class="link" data-a="skip">Fortsätt i webbläsaren</button></main>`;
 }
 const upcoming = () => S.teams.reduce((a, t) => a.concat((D[t.id] || {}).matches || []), []).filter((m, i, a) => m.state === 'pre' && m.timeSet && !C.isOff(m) && m.at > Date.now() && a.findIndex(x => x.id === m.id) === i);
 function calendarSettings() {
   const n = upcoming().length;
-  return `<section class="card"><div class="head"><h2>Påminnelser</h2></div><p class="note" style="padding-top:0">På iPhone kan appen inte skicka notiser när den är stängd. Lägg in matcherna i kalendern, så påminner den dig före avspark.</p>
+  return `<section class="card"><div class="head"><h2>Påminnelser</h2></div><p class="note" style="padding-top:0">Appen kan inte skicka notiser när den är stängd. Lägg in matcherna i kalendern, så påminner den dig före avspark.</p>
     <div class="set col"><label for="rem">Påminn före avspark</label><select id="rem">${[[0, 'Ingen påminnelse'], [15, '15 minuter'], [30, '30 minuter'], [60, '1 timme'], [180, '3 timmar'], [1440, '1 dag']].map(o => `<option value="${o[0]}" ${o[0] === S.notify.reminder ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
     <div class="note">${n ? `<button class="btn" data-a="cal">Lägg till ${n} ${n === 1 ? 'match' : 'matcher'} i kalendern</button>` : 'Inga kommande matcher med klar tid.'}</div><p class="note">Gör om det när nya matcher har tillkommit eller flyttats.</p></section>`;
 }
@@ -632,8 +605,7 @@ async function calendar() {
 
 /* ---------- Händelser ---------- */
 
-function markSeen() { const s = {}; (data().news || []).forEach(n => { s[n.id] = 1; }); ui.seenBefore = Object.keys(s).length ? s : null; }
-function useTeam(id) { S.current = id; ui.matchTab = ''; ui.comp = ''; markSeen(); sheet(null); save(); scrollTo(0, 0); refresh(); }
+function useTeam(id) { S.current = id; ui.matchTab = ''; ui.comp = ''; sheet(null); save(); scrollTo(0, 0); refresh(); }
 
 const A = {
   tab(v) { ui.tab = v; draw(); scrollTo(0, 0); },
@@ -641,10 +613,9 @@ const A = {
   refresh() { if (!ui.busy) refresh(true); },
   settings() { sheet('settings'); }, skip() { ui.install = false; try { sessionStorage.setItem('skip', '1'); } catch (e) { /* frågar igen nästa gång */ } draw(); if (team()) refresh(); },
   async pwa() { if (ui.prompt) { ui.prompt.prompt(); const r = await ui.prompt.userChoice; ui.prompt = null; if (r.outcome === 'accepted') toast('Mitt Lag läggs på hemskärmen'); draw(); } },
-  cal: calendar, share() { sheet('share'); }, newsset() { ui.set = 'news'; sheet('settings'); }, teams() { sheet('teams'); }, close() { back(); },
+  cal: calendar, share() { sheet('share'); }, teams() { sheet('teams'); }, close() { back(); },
   add() { ui.q = ''; sheet('add'); loadPicker(); },
   use: useTeam,
-  open(v) { if (/^https:\/\//.test(v)) { if (NATIVE) Browser.open({ url: v }); else window.open(v, '_blank', 'noopener'); } },
   group(v) { ui.group = v; A.league(GROUPS.filter(g => g[0] === v)[0][1][0][0]); },
   league(v) {
     ui.league = v; if (ui.teams[v] === 'err') delete ui.teams[v];
@@ -662,7 +633,7 @@ const A = {
     const first = !S.teams.length;
     if (!S.teams.some(x => x.id === v)) { const n = Object.assign({}, t); delete n.sub; S.teams = S.teams.concat(n); }
     ui.q = ''; ui.tab = 'home';
-    ui.fix = C.loadTeam(get, S.teams.filter(x => x.id === v)[0]).then(n => { S.teams = S.teams.map(x => (x.id === v ? Object.assign(n, { words: x.words }) : x)); save(); }, () => {});
+    ui.fix = C.loadTeam(get, S.teams.filter(x => x.id === v)[0]).then(n => { S.teams = S.teams.map(x => (x.id === v ? n : x)); save(); }, () => {});
     useTeam(v);
     if (first) sheet('level');
   },
@@ -686,7 +657,6 @@ const A = {
     if (!b) S[a] = !S[a];
     if (a === 'm' || a === 't') { b = a + ':' + b; S.hide = flip(S.hide); }
     if (a === 'tab') { S.tabs = flip(S.tabs); if (S.start !== 'home' && S.tabs.indexOf(S.start) < 0) S.start = 'home'; }
-    if (a === 'src') { S.off = flip(S.off); return redo(true); }
     if (a === 'n') {
       if (b === 'on' && !S.notify.on && NATIVE) {
         const p = await LocalNotifications.requestPermissions();
@@ -697,8 +667,6 @@ const A = {
     }
     redo();
   },
-  unfeed(v) { S.feeds = S.feeds.filter(f => f.id !== v); Object.keys(D).forEach(k => { D[k].news = (D[k].news || []).filter(n => n.sid !== v); }); redo(); },
-  unword(v, el) { const k = el.dataset.k; if (k === 'block') S.block = S.block.filter(w => w !== v); else setWords((team().words || []).filter(w => w !== v)); redo(true); },
   drop() {
     const t = team();
     if (!confirm('Sluta följa ' + t.name + '?')) return;
@@ -707,10 +675,9 @@ const A = {
   },
   reset() {
     if (!confirm('Återställa utseende, startsida och flikar?')) return;
-    ['mode', 'accent', 'hero', 'size', 'dense', 'shape', 'images', 'home', 'tabs', 'hide', 'start'].forEach(k => { S[k] = DEFAULTS[k]; }); redo();
+    ['mode', 'accent', 'hero', 'size', 'dense', 'shape', 'home', 'tabs', 'hide', 'start'].forEach(k => { S[k] = DEFAULTS[k]; }); redo();
   },
 };
-const setWords = w => { const id = team().id; S.teams = S.teams.map(t => (t.id === id ? Object.assign({}, t, { words: w }) : t)); };
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
@@ -726,25 +693,7 @@ document.addEventListener('change', e => {
   if (t.id === 'start') { S.start = t.value; save(false); }
   if (t.id === 'rem') { S.notify = Object.assign({}, S.notify, { reminder: +t.value }); save(false); reminders(); }
 });
-document.addEventListener('submit', async e => {
-  e.preventDefault();
-  const k = e.target.dataset.f, inp = e.target.querySelector('input'), v = inp.value.trim();
-  if (!v) return;
-  if (k === 'block') { if (S.block.indexOf(v) < 0) S.block = S.block.concat(v); return redo(true); }
-  if (k === 'words') { const w = team().words || []; if (w.indexOf(v) < 0) setWords(w.concat(v)); return redo(true); }
-  if (k === 'feed') {
-    if (!/^https:\/\/\S+\.\S+/.test(v)) return toast('Adressen ska börja med https://');
-    if (S.feeds.some(f => f.url === v)) return toast('Flödet finns redan.');
-    const showAll = $('#feedall').checked;
-    toast('Kontrollerar flödet …');
-    try {
-      const xml = await get(v), host = v.replace(/^https:\/\/(www\.)?/, '').split('/')[0];
-      if (!C.parseFeed(xml, { id: 'x', name: 'x' }).length) return toast('Inga nyheter hittades på adressen.');
-      S.feeds = S.feeds.concat({ id: 'f' + C.hash(v), name: host, url: v, all: showAll });
-      toast('Tillagt'); redo(true);
-    } catch (err) { toast(WEB ? 'Flödet går inte att läsa i webbversionen.' : 'Flödet kunde inte hämtas.'); }
-  }
-});
+document.addEventListener('submit', e => e.preventDefault());
 // Bilder som inte kan hämtas ersätts av lagets förkortning.
 document.addEventListener('load', e => { if (e.target.parentNode && e.target.parentNode.classList && e.target.parentNode.classList.contains('logo')) e.target.parentNode.classList.add('ok'); }, true);
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
@@ -756,11 +705,11 @@ document.addEventListener('touchend', e => { if (y0 !== null && scrollY <= 0 && 
 
 if (NATIVE) {
   App.addListener('backButton', () => { if (ui.sheet) back(); else if (ui.tab !== 'home' && team()) A.tab('home'); else App.minimizeApp(); });
-  App.addListener('resume', async () => { markSeen(); await pullRunner(); refresh(); });
+  App.addListener('resume', async () => { await pullRunner(); refresh(); });
 }
 setInterval(() => { if (!document.hidden && team() && !ui.busy) live(); }, 30000);
 
 if (WEB) startWeb();
-theme(); markSeen(); draw();
+theme(); draw();
 pullRunner().then(() => { draw(); if (team() && !ui.install) refresh(); checkUpdate(); });
 checkRights();

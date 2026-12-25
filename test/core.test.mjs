@@ -4,21 +4,8 @@ import * as C from '../src/core.js';
 import { fake, api, T0 } from './fake.mjs';
 
 const team = { id: '2720', name: 'Malmö FF', short: 'Malmö FF', slug: 'swe.1' };
-const cfg = { teams: [team], notify: { ...C.DEFAULT_NOTIFY, on: true, half: true }, off: [], feeds: [], block: [] };
+const cfg = { teams: [team], notify: { ...C.DEFAULT_NOTIFY, on: true, half: true } };
 
-test('namn hittas som helord, även i genitiv', () => {
-  const w = C.aliases(team);
-  assert.ok(C.mentions('Malmös nya anfallare', w)); assert.ok(C.mentions('MFF klart för final', w));
-  assert.ok(!C.mentions('Smalmöjlighet', w)); assert.ok(C.mentions('AIK:s tränare', ['AIK'])); assert.ok(!C.mentions('Haiki', ['AIK']));
-  assert.ok(C.mentions('Djurgårdens back', ['Djurgården']));
-});
-test('RSS och Atom tolkas', () => {
-  const [a] = C.parseFeed('<rss><item><title><![CDATA[A &amp; B]]></title><link>http://x.se/1</link><pubDate>Fri, 25 Dec 2026 10:00:00 +0000</pubDate><description>&lt;p&gt;Hej&lt;/p&gt;</description><media:thumbnail url="https://x.se/a.jpg"/></item></rss>', { id: 'x', name: 'X' });
-  assert.deepEqual([a.title, a.url, a.text, a.img], ['A & B', 'https://x.se/1', 'Hej', 'https://x.se/a.jpg']); assert.ok(a.at);
-  const [b] = C.parseFeed('<feed><entry><title>T</title><link rel="alternate" href="https://x.se/2"/><updated>2026-12-25T10:00:00Z</updated></entry></feed>', { id: 'x', name: 'X' });
-  assert.equal(b.url, 'https://x.se/2');
-  assert.equal(C.parseFeed('<item><title>x</title><link>javascript:alert(1)</link></item>', { id: 'x', name: 'x' }).length, 0);
-});
 test('spelschema, tabell och trupp', async () => {
   const m = await C.loadMatches(api, team);
   assert.equal(m.length, 11); assert.ok(m.every((x, i) => !i || m[i - 1].at <= x.at));
@@ -40,8 +27,6 @@ test('bakgrundskontroll: tyst först, sedan mål, rött kort, slut och nyhet, ut
     w.live = { ...w.live, name: 'STATUS_HALFTIME' }; assert.deepEqual(await step(60e3), ['Halvtid: Malmö FF 0–0 AIK']); assert.deepEqual(await step(60e3), []);
     w.live = { state: 'post', name: 'STATUS_FULL_TIME', h: 2, a: 1 }; assert.deepEqual(await step(40 * 60e3), ['Slut: Malmö FF 2–1 AIK']);
     assert.deepEqual(await step(60e3), []);
-    w.extra = 'MFF värvar ny back'; assert.deepEqual(await step(60e3), ['Malmö FF']); assert.match(r.notes[0].body, /värvar/);
-    assert.deepEqual(await step(60e3), []);
     w.moved = 3600e3; const t = await step(4 * 3600e3); assert.deepEqual(t, ['Ny matchtid']);
     w.down = true; assert.deepEqual(await step(4 * 3600e3), []); w.down = false; assert.deepEqual(await step(60e3), []);
   } finally { Date.now = real; }
@@ -53,7 +38,6 @@ test('avstängda notiser ger inget', () => {
 test('landslag och sökning på svenska', async () => {
   const r = await C.searchTeams(api, 'sverige'); assert.deepEqual([r[0].name, r[0].id, r[0].nat], ['Sverige', '466', true]);
   const t = await C.loadTeam(api, r[0]); assert.deepEqual([t.slug, t.color], ['uefa.nations', '1c4f9c']);
-  const w = C.aliases(t); assert.ok(C.mentions('Sveriges nya kapten', w)); assert.ok(C.mentions('Sweden name squad', w));
   assert.equal((await C.searchTeams(api, 'arsen'))[0].slug, 'eng.1');
 });
 test('matchdetaljer', async () => {
@@ -79,22 +63,13 @@ test('var matchen visas', async () => {
   const m = (slug, day, h = '1', a = '2') => ({ slug, at: Date.parse(day), home: { id: h }, away: { id: a } });
   assert.equal(w(m('uefa.w.nations', '2027-04-01', '2764')).free, 'all'); assert.equal(w(m('uefa.w.nations', '2027-04-01')).free, '');
   assert.deepEqual([w(m('swe.1', '2027-04-05')).free, w(m('eng.1', '2026-12-27')).free], ['some', 'none']);
-  assert.equal(w(m('uefa.champions', '2027-02-10')).on[0].name, 'Viaplay'); assert.equal(w(m('uefa.champions', '2027-10-10')).on[0].name, 'Disney+');
-  assert.equal(w(m('eng.1', '2030-01-01')).free, ''); assert.equal(w(m('ned.1', '2027-01-01')).on[0].name, 'FIFA+ hos DAZN');
-  assert.ok(!valid({ checked: '2027-01-01', services: { x: ['X', 'javascript:1'] }, rules: [], fallback: { on: [] } })); assert.ok(!useRights({ checked: '2020-01-01' }));
-});
-test('landskällor hämtas bara för rätt land', async () => {
-  const urls = []; const g = async u => { urls.push(u); return u.includes('/news') ? '{}' : '<rss></rss>'; };
-  await C.loadNews(g, { id: '1', name: 'Juventus', slug: 'ita.1' }, {}); assert.ok(urls.some(u => u.includes('italia'))); assert.ok(!urls.some(u => u.includes('espana')));
+  assert.equal(w(m('uefa.champions', '2027-02-10')).on[0], 'Viaplay'); assert.equal(w(m('uefa.champions', '2027-10-10')).on[0], 'Disney+');
+  assert.equal(w(m('eng.1', '2030-01-01')).free, ''); assert.equal(w(m('ned.1', '2027-01-01')).on[0], 'FIFA+ hos DAZN');
+  assert.ok(!valid({ checked: '2027-01-01', services: { x: 1 }, rules: [], fallback: { on: [] } })); assert.ok(!useRights({ checked: '2020-01-01' }));
 });
 test('kalenderfil', () => {
   const m = C.parseMatch(fake().match('77', T0, 'MFF', 'AIK'), 'swe.1'); const s = C.makeCalendar([{ m, where: 'TV4 Play; gratis' }], 60, T0);
   assert.match(s, /DTSTART:20261225T163000Z\r\n/); assert.match(s, /TRIGGER:-PT60M/); assert.match(s, /TV4 Play\\; gratis/); assert.ok(!/undefined/.test(s));
-});
-test('färdighämtade nyheter filtreras på laget', async () => {
-  const n = x => ({ id: x, title: x, url: 'https://x.se/' + x, text: '', at: Date.now(), src: 'FD', sid: 'fd' });
-  const r = await C.loadNews(async () => { throw new Error(); }, team, { off: ['espn', 'sky', 'ft'], prefetched: { fd: [n('MFF vinner'), n('GAIS vinner')] } });
-  assert.deepEqual(r.items.map(x => x.title), ['MFF vinner']);
 });
 test('förra säsongen visas när den nya inte har börjat', async () => {
   const w = fake(Date.now()), old = Date.now() - 30 * 864e5;

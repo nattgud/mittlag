@@ -22,7 +22,7 @@ function summary(id, main, t, w) {
     seasonseries: [{ type: 'head-to-head', events: [old(1, 200, 2, 0), old(2, 400, 1, 1), old(3, 600, 0, 1), old(4, 800, 1, 3)] }], lastFiveGames: [{ team: T2, events: f('WWLDW') }, { team: A, events: f('LDWWL') }] };
 }
 export function fake(t = T0) {
-  const w = { live: null, extra: '', moved: 0, down: false, match };
+  const w = { live: null, moved: 0, down: false, match };
   w.get = async url => {
     if (w.down) throw new Error('nere');
     const J = o => JSON.stringify(o);
@@ -44,9 +44,6 @@ export function fake(t = T0) {
     }
     if (/\/standings/.test(url)) return J({ children: [{ name: 'Allsvenskan', standings: { entries: ['HIF', 'MFF', 'AIK', 'DIF', 'ELF', 'GBG', 'BKH'].map((k, i) => ({ team: tm(k), note: i < 1 ? { color: '#2a66d9', description: 'Champions League-kval' } : i > 5 ? { color: '#d13b30', description: 'Nedflyttning' } : undefined, stats: Object.entries({ rank: i + 1, gamesPlayed: 29, wins: 19 - i, ties: 4, losses: 6 + i, pointsFor: 63 - 4 * i, pointsAgainst: 24 + 3 * i, pointDifferential: 39 - 7 * i, points: 61 - 3 * i }).map(([name, value]) => ({ name, value })) })) } }] });
     if (/\/roster/.test(url)) return J({ athletes: [['Olle Berg', 'G', '1', 0], ['Karl Lund', 'D', '4', 2], ['Nils Holm', 'M', '8', 5], ['Bo Ek', 'F', '9', 9]].map(([n, p, no, g], i) => ({ id: i, displayName: n, jersey: no, age: 21 + i, height: 72 + i, weight: 170, dateOfBirth: '2003-05-0' + (i + 1) + 'T08:00Z', injuries: i === 1 ? [{}] : [], citizenship: 'Sverige', position: { abbreviation: p }, statistics: { splits: { categories: [{ name: 'offensive', stats: Object.entries({ totalGoals: g, goalAssists: 4 - i, totalShots: g * 5, shotsOnTarget: g * 2, appearances: 28 - i, subIns: i, yellowCards: i, redCards: 0, foulsCommitted: 9, saves: i ? 0 : 71 }).map(([name, value]) => ({ name, value })) }] } } })) });
-    if (/\/news/.test(url)) return J({ articles: [{ headline: 'Malmö midfielder linked with summer move', description: '', published: new Date(t - 5 * H).toISOString(), links: { web: { href: 'https://www.espn.com/a/1' } }, images: [] }] });
-    if (/fotbolldirekt/.test(url)) return `<rss>${[['Malmö FF förlänger med mittfältaren', 1], ['Uppgifter: Malmös anfallare lockar italiensk klubb', 7], ['Så startar MFF mot AIK', 20], ['GAIS värvar från Norge', 3], ...(w.extra ? [[w.extra, -4]] : [])].map(([x, h]) => `<item><title>${x}</title><link>https://fotbolldirekt.se/${encodeURIComponent(x)}</link><pubDate>${new Date(t - h * H).toUTCString()}</pubDate><category><![CDATA[Nyheter]]></category><description><![CDATA[<p>Text.</p>]]></description></item>`).join('')}</rss>`;
-    if (/fotbolltransfers|skysports/.test(url)) return '<rss></rss>';
     if (/\/teams\?/.test(url)) return J({ sports: [{ leagues: [{ teams: /swe\.1/.test(url) ? Object.keys(TEAMS).map(k => ({ team: tm(k) })) : [] }] }] });
     throw new Error('okänd: ' + url);
   };

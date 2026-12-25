@@ -4,13 +4,12 @@
   "description": "Allt om ditt favoritlag",
   "scripts": {
     "build": "node build.mjs && cap sync",
-    "test": "node --test test/core.test.mjs"
+    "test": "node --test test/core.test.mjs test/barn.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
     "@capacitor/background-runner": "^4.1.0",
-    "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
     "@capacitor/local-notifications": "^9.0.1"

@@ -9,15 +9,14 @@ const page = `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split
 await QRCode.toFile(`${dir}/QR-kod.png`, page, { width: 1200, margin: 4, errorCorrectionLevel: 'M' });
 
 const ipa = existsSync(`${dir}/MittLag.ipa`);
-let notes = `## Installera på Android\n\n### [➡️ Tryck här för att ladda ner](${dl}MittLag.apk)\n\n1. Öppna filen när den är nedladdad.\n2. Tillåt installation från webbläsaren om telefonen frågar.\n3. Tryck på Installera.\n`;
-notes += `\n## Installera på iPhone\n\n### [➡️ Öppna Mitt Lag](${page})\n\nTryck på **Dela** och sedan **Lägg till på hemskärmen**.\n`;
-if (process.env.TEST_KEY) notes += '\n> **Testversion.** Avinstallera den innan du installerar nästa version. Inställningarna försvinner då.\n';
+let notes = `## Installera Mitt Lag\n\n### [➡️ Öppna ${page}](${page})\n\nFungerar på iPhone och Android. Sidan visar hur du lägger appen på hemskärmen.\n\n## Android-app med notiser (valfritt)\n\n[Ladda ner MittLag.apk](${dl}MittLag.apk), öppna filen och tillåt installation om telefonen frågar.\n`;
+if (process.env.TEST_KEY) notes += '\n> APK-filen är en testversion. Avinstallera den innan du installerar nästa version. Inställningarna försvinner då.\n';
 if (ipa) {
   copyFileSync('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', `${dir}/ikon.png`);
   writeFileSync(`${dir}/altstore.json`, JSON.stringify({
     name: 'Mitt Lag', identifier: 'se.mittlag.kalla', apps: [{
       name: 'Mitt Lag', bundleIdentifier: 'se.mittlag.app', developerName: repo.split('/')[0], subtitle: 'Allt om ditt favoritlag',
-      localizedDescription: 'Matcher, resultat, statistik och nyheter om dina favoritlag.', iconURL: dl + 'ikon.png', tintColor: '1F7A4D',
+      localizedDescription: 'Matcher, resultat och statistik om dina favoritlag.', iconURL: dl + 'ikon.png', tintColor: '1F7A4D',
       versions: [{ version: `1.0.${run}`, buildVersion: run, date: new Date().toISOString(), localizedDescription: `Version ${run}`, downloadURL: `https://github.com/${repo}/releases/download/v${run}/MittLag.ipa`, size: statSync(`${dir}/MittLag.ipa`).size, minOSVersion: '16.0' }],
       appPermissions: { entitlements: [], privacy: {} },
     }], news: [],

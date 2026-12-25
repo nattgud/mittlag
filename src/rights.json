@@ -2,13 +2,13 @@
   "country": "Sverige",
   "checked": "2026-12-25",
   "services": {
-    "svt": ["SVT Play", "https://www.svtplay.se/"],
-    "tv4": ["TV4 Play", "https://www.tv4play.se/"],
-    "viaplay": ["Viaplay", "https://viaplay.se/"],
-    "disney": ["Disney+", "https://www.disneyplus.com/"],
-    "prime": ["Prime Video", "https://www.primevideo.com/"],
-    "apple": ["Apple TV", "https://tv.apple.com/"],
-    "dazn": ["FIFA+ hos DAZN", "https://www.dazn.com/"]
+    "svt": "SVT Play",
+    "tv4": "TV4 Play",
+    "viaplay": "Viaplay",
+    "disney": "Disney+",
+    "prime": "Prime Video",
+    "apple": "Apple TV",
+    "dazn": "FIFA+ hos DAZN"
   },
   "rules": [
     { "in": ["uefa.w.nations", "fifa.wworldq.uefa", "fifa.friendly.w"], "team": "2764", "until": "2028-12-31", "free": "all", "on": ["svt"], "note": "SVT visar damlandslagets matcher gratis och utan konto." },
@@ -28,5 +28,5 @@
     { "in": ["uefa.champions"], "from": "2027-07-01", "until": "2031-06-30", "free": "none", "on": ["disney"] },
     { "in": ["uefa.europa", "uefa.europa.conf"], "until": "2031-06-30", "free": "none", "on": ["disney"] }
   ],
-  "fallback": { "on": ["dazn"], "note": "Ingen svensk sändning är bekräftad. FIFA+ visar utvalda matcher gratis från hela världen. Kolla också klubbens och förbundets egna kanaler." }
+  "fallback": { "on": ["dazn"], "note": "Ingen svensk sändning är bekräftad. FIFA+ visar utvalda matcher gratis från hela världen. Klubben kan också sända själv." }
 }

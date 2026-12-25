@@ -20,6 +20,10 @@ cpSync(font + 'latin-wdth-normal.woff2', out + '/archivo.woff2');
 cpSync(font + 'latin-ext-wdth-normal.woff2', out + '/archivo-ext.woff2');
 let html = readFileSync('src/index.html', 'utf8');
 if (web) {
+  // Webbläsaren stoppar allt annat än appens egna filer, matchdatan och klubbmärkena.
+  html = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://a.espncdn.com; connect-src 'self' https://site.api.espn.com https://site.web.api.espn.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">`);
   html = html.replace('</head>', `<link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="ikon-180.png">
 <link rel="icon" href="ikon-192.png">
