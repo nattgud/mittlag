@@ -58,6 +58,9 @@ const data = () => D[(team() || {}).id] || {};
 const cfg = () => ({ teams: S.teams, notify: S.notify, off: S.off, feeds: S.feeds, block: S.block });
 
 async function get(url) {
+  try { return await getOnce(url); } catch (e) { await new Promise(r => setTimeout(r, 900)); return getOnce(url); }
+}
+async function getOnce(url) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 20000);
   try {
@@ -304,6 +307,7 @@ const facts = l => `<div class="facts">${l.map(x => `<div class="fact"><b class=
 const per = (a, n) => (n ? (a / n).toFixed(1).replace('.', ',') : '0');
 const plus = n => (n > 0 ? '+' : '') + String(n).replace('-', '−');
 const league = () => all().filter(m => !isFriendly(m.slug));
+const seasonName = l => { const p = l.filter(m => m.state === 'post'), o = p.filter(m => m.old).length; return !o ? 'Säsongen i siffror' : o === p.length ? 'Förra säsongen i siffror' : 'Förra och nya säsongen'; };
 const seasonFacts = st => { const a = st.all; return facts([['Matcher', a.n], ['Vinster', a.w], ['Oavgjorda', a.d], ['Förluster', a.l], ['Mål per match', per(a.gf, a.n)], ['Insläppta per match', per(a.ga, a.n)], ['Hållna nollor', st.clean], ['Vinstprocent', Math.round(100 * a.w / a.n) + ' %'], ['Målskillnad', plus(a.gf - a.ga)]]); };
 function trend(st) {
   const mx = Math.max(1, ...st.trend.map(x => Math.abs(x.diff)));
@@ -349,12 +353,12 @@ const V = {
         return `<button data-a="match" data-v="${m.id}" aria-label="${RES[r]} mot ${esc(o.name)}"><span class="pill ${r}">${r}</span>${logo(o, 24)}<span class="num">${m.home.score}–${m.away.score}</span></button>`; }).join('')}</div>`) : ''),
       next: () => { const l = next.filter(m => m !== main).slice(0, 3); return l.length ? card('Kommande', l.map(matchRow).join(''), 'matches') : ''; },
       news: () => ((d.news || []).length ? card('Nyheter', d.news.slice(0, 4).map(newsRow).join(''), 'news') : ''),
-      table: () => { const g = myGroup(); return g ? card('Tabell', tableRows(g, true), 'table') : ''; },
+      table: () => { const g = myGroup(); return g ? card(g.old ? 'Tabell ' + g.old : 'Tabell', tableRows(g, true), 'table') : ''; },
       squad: () => { const l = top(T.goals, 'mål'); return l && card('Bästa målskyttar', l, 'squad'); },
       assists: () => { const l = top(T.assists, 'assist'); return l && card('Flest assist', l, 'squad'); },
       cards: () => { const l = top(T.cards, 'kort'); return l && card('Flest kort', l, 'squad'); },
       out: () => { const l = (d.squad || []).filter(p => p.out).map(p => player(p)).join(''); return l && card('Skadade spelare', l, 'squad'); },
-      season: () => { const st = C.teamStats(league(), team().id); return st.all.n ? card('Säsongen i siffror', seasonFacts(st), 'squad') : ''; },
+      season: () => { const st = C.teamStats(league(), team().id); return st.all.n ? card(seasonName(league()), seasonFacts(st), 'squad') : ''; },
       trend: () => { const st = C.teamStats(league(), team().id); return st.trend.length > 2 ? card('Målskillnad per match', trend(st)) : ''; },
       tv: () => (next[0] ? tvCard(next[0]) : ''),
       pre: () => {
@@ -389,7 +393,7 @@ const V = {
     if (!cs.length) return data().at && !ui.busy ? `<div class="card">${empty('Ingen tabell', 'Källan har ingen tabell för lagets tävlingar just nu.')}</div>` : nothing();
     const c = cs.some(x => x[0] === ui.comp) ? ui.comp : (cs.filter(x => inGroup(t[x[0]]))[0] || cs[0])[0];
     const gs = t[c].slice().sort((a, b) => !!inGroup([b]) - !!inGroup([a]));
-    return chips('comp', cs, c) + gs.map(g => { const z = {}; g.rows.forEach(r => { if (r.zone && r.zoneText) z[r.zoneText] = r.zone; });
+    return chips('comp', cs, c) + (gs[0].old ? `<p class="stale">Säsongen ${gs[0].old}. Den nya har inte börjat.</p>` : '') + gs.map(g => { const z = {}; g.rows.forEach(r => { if (r.zone && r.zoneText) z[r.zoneText] = r.zone; });
       return `<section class="card">${gs.length > 1 ? `<h2 class="month">${esc(g.name)}</h2>` : ''}${tableRows(g)}${Object.keys(z).length ? `<div class="legend">${Object.keys(z).map(k => `<span><i style="background:${esc(z[k])}"></i>${esc(k)}</span>`).join('')}</div>` : ''}</section>`; }).join('');
   },
   squad() {
@@ -410,7 +414,7 @@ function teamPage(l, ms) {
   const rec = (h, x) => (x ? `<button class="set" data-a="match" data-v="${x.m.id}"><span class="grow"><span class="mute small">${h}</span><br>${esc(x.m.home.name)} – ${esc(x.m.away.name)}</span><b class="num">${x.m.home.score}–${x.m.away.score}</b></button>` : '');
   const line = (h, v) => `<div class="set"><span class="grow mute">${h}</span><b class="num">${v}</b></div>`;
   const body = [
-    show('t:season') && card('Säsongen i siffror', seasonFacts(st)),
+    show('t:season') && card(seasonName(ms.filter(m => (c ? m.slug === c : !isFriendly(m.slug)))), seasonFacts(st)),
     show('t:split') && card('Hemma och borta', hd + spl('Hemma', st.home) + spl('Borta', st.away)),
     show('t:trend') && st.trend.length > 2 && card('Målskillnad per match', trend(st)),
     show('t:records') && card('Rekord och sviter', rec('Största vinst', st.best) + rec('Största förlust', st.worst) + line('Vinster i rad just nu', st.win) + line('Matcher i rad utan förlust', st.unbeaten) + line('Matcher utan gjort mål', st.blank) + line('Fler än 2 mål i matchen', st.over + ' av ' + a.n) + line('Båda lagen gjorde mål', st.both + ' av ' + a.n)),

@@ -314,6 +314,17 @@ export async function loadMatches(get, team) {
     const m = parseMatch(ev, team.slug);
     if (m && m.at) { delete m.events; by[m.id] = m; }
   }));
+  // Mellan säsonger är schemat nästan tomt. Fyll då på med förra säsongen.
+  const played = () => Object.keys(by).filter(k => by[k].state === 'post').length;
+  const year = new Date().getFullYear();
+  for (let y = year; y >= year - 1 && played() < 5; y--) {
+    try {
+      list((await j(get, u + '?season=' + y)).events).forEach(ev => {
+        const m = parseMatch(ev, team.slug);
+        if (m && m.at && !by[m.id]) { delete m.events; m.old = 1; by[m.id] = m; }
+      });
+    } catch (e) { /* visa det som finns */ }
+  }
   return Object.keys(by).map(k => by[k]).sort((a, b) => a.at - b.at);
 }
 
@@ -331,7 +342,20 @@ export async function loadLive(get, match) {
   return m;
 }
 
-export const loadTable = async (get, slug) => parseTable(await j(get, STANDINGS + slug + '/standings'), slug);
+export async function loadTable(get, slug) {
+  const url = STANDINGS + slug + '/standings', now = parseTable(await j(get, url), slug);
+  const started = t => t.some(g => g.rows.some(r => r.p > 0));
+  if (!now.length || started(now)) return now;
+  // Ny säsong som inte har börjat: visa förra säsongens tabell.
+  const year = new Date().getFullYear();
+  for (let y = year; y >= year - 1; y--) {
+    try {
+      const t = parseTable(await j(get, url + '?season=' + y), slug);
+      if (started(t)) return t.map(g => Object.assign(g, { old: y }));
+    } catch (e) { /* visa den nya, tomma tabellen */ }
+  }
+  return now;
+}
 export const loadSquad = async (get, team) => parseSquad(await j(get, BASE + team.slug + '/teams/' + team.id + '/roster'));
 
 export async function loadNews(get, team, cfg) {

@@ -6,7 +6,7 @@ import { BUILTIN_SOURCES, parseFeed } from './src/core.js';
 const [dir, prev] = process.argv.slice(2);
 let old = {};
 try { if (prev && existsSync(prev)) old = JSON.parse(readFileSync(prev, 'utf8')); } catch { /* börja om */ }
-const out = {}, limit = Date.now() - 14 * 864e5;
+const out = {}, limit = Date.now() - 45 * 864e5;
 await Promise.all(BUILTIN_SOURCES.filter(s => s.url).map(async s => {
   let fresh = [];
   try {

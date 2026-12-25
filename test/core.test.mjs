@@ -96,3 +96,13 @@ test('färdighämtade nyheter filtreras på laget', async () => {
   const r = await C.loadNews(async () => { throw new Error(); }, team, { off: ['espn', 'sky', 'ft'], prefetched: { fd: [n('MFF vinner'), n('GAIS vinner')] } });
   assert.deepEqual(r.items.map(x => x.title), ['MFF vinner']);
 });
+test('förra säsongen visas när den nya inte har börjat', async () => {
+  const w = fake(Date.now()), old = Date.now() - 30 * 864e5;
+  const g = async u => {
+    if (/season=/.test(u) && /schedule/.test(u)) return JSON.stringify({ events: [1, 2, 3, 4, 5, 6].map(i => w.match('g' + i, old - i * 6048e5, 'MFF', 'AIK', 2, 1, 'post')) });
+    if (/schedule/.test(u)) return '{}';
+    const s = JSON.parse(await w.get(u)); if (!/season=/.test(u)) s.children[0].standings.entries.forEach(e => e.stats.forEach(x => { if (x.name === 'gamesPlayed') x.value = 0; })); return JSON.stringify(s);
+  };
+  const m = await C.loadMatches(g, team); assert.equal(m.length, 6); assert.ok(m.every(x => x.old));
+  const t = await C.loadTable(g, 'swe.1'); assert.equal(t[0].old, new Date().getFullYear()); assert.equal(t[0].rows[0].p, 29);
+});
